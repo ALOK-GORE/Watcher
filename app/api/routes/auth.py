@@ -25,6 +25,8 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == payload.email))
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="User account is inactive")
     return {"access_token": create_access_token(str(user.id)), "user": user}
 
 @router.get("/me", response_model=UserRead)

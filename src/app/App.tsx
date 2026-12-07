@@ -1,0 +1,691 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  LayoutGrid,
+  Monitor,
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
+  Sun,
+  Moon,
+  Plus,
+  ChevronRight,
+  LogIn,
+  ShieldCheck,
+  Terminal,
+  Server,
+} from 'lucide-react';
+import {
+  UserRecord,
+  MonitorRecord,
+  CheckResultRecord,
+  IncidentRecord,
+  DashboardSummary,
+  classifyMonitorHealth,
+} from '../lib/monitoring';
+import { fetchCurrentUser } from '../api/auth';
+import {
+  fetchMonitors,
+  fetchMonitorChecks,
+  createMonitor,
+  updateMonitor,
+  deleteMonitor,
+  triggerMonitorCheck,
+  MonitorCreatePayload,
+  MonitorUpdatePayload,
+} from '../api/monitors';
+import { fetchDashboardSummary } from '../api/dashboard';
+import { fetchIncidents } from '../api/incidents';
+import { useTheme } from '../hooks/useTheme';
+import { MonitorsListView } from '../features/monitors/MonitorsListView';
+import { MonitorDetailView } from '../features/monitors/MonitorDetailView';
+import { MonitorFormModal } from '../features/monitors/MonitorFormModal';
+import { IncidentsView } from '../features/incidents/IncidentsView';
+import { AuthModal } from '../features/auth/AuthModal';
+import { TelemetryCharts } from '../components/charts/TelemetryCharts';
+
+type NavTab = 'overview' | 'monitors' | 'incidents' | 'guide';
+
+export const App: React.FC = () => {
+  const { theme, toggleTheme } = useTheme();
+  const [activeTab, setActiveTab] = useState<NavTab>('monitors');
+  const [selectedMonitorId, setSelectedMonitorId] = useState<number | null>(null);
+
+  const [user, setUser] = useState<UserRecord>({
+    id: 1,
+    email: 'alokgore07@gmail.com',
+    is_active: true,
+  });
+  const [monitors, setMonitors] = useState<MonitorRecord[]>([]);
+  const [checksByMonitor, setChecksByMonitor] = useState<Record<number, CheckResultRecord[]>>({});
+  const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const [isMonitorModalOpen, setIsMonitorModalOpen] = useState(false);
+  const [editingMonitor, setEditingMonitor] = useState<MonitorRecord | null>(null);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3500);
+  };
+
+  const loadAllData = useCallback(async () => {
+    try {
+      const [me, monitorList, dashSummary, incidentList] = await Promise.all([
+        fetchCurrentUser(),
+        fetchMonitors(),
+        fetchDashboardSummary(),
+        fetchIncidents(),
+      ]);
+      setUser(me);
+      setMonitors(monitorList);
+      setSummary(dashSummary);
+      setIncidents(incidentList);
+
+      const checksEntries = await Promise.all(
+        monitorList.map(async (m) => {
+          const checks = await fetchMonitorChecks(m.id, 50);
+          return [m.id, checks] as const;
+        })
+      );
+      const map: Record<number, CheckResultRecord[]> = {};
+      for (const [id, list] of checksEntries) {
+        map[id] = list;
+      }
+      setChecksByMonitor(map);
+    } catch (err) {
+      console.error('Error loading Watcher telemetry:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAllData();
+  }, [loadAllData]);
+
+  const handleCreateMonitor = async (payload: MonitorCreatePayload) => {
+    const created = await createMonitor(payload);
+    await loadAllData();
+    showToast(`Created endpoint "${created.name}"`);
+  };
+
+  const handleUpdateMonitor = async (monitorId: number, payload: MonitorUpdatePayload) => {
+    const updated = await updateMonitor(monitorId, payload);
+    await loadAllData();
+    showToast(`Updated endpoint "${updated.name}"`);
+  };
+
+  const handleToggleMonitorActive = async (monitor: MonitorRecord) => {
+    await updateMonitor(monitor.id, { is_active: !monitor.is_active });
+    await loadAllData();
+    showToast(`${monitor.name} ${!monitor.is_active ? 'resumed' : 'paused'}`);
+  };
+
+  const handleDeleteMonitor = async (monitorId: number) => {
+    const target = monitors.find((m) => m.id === monitorId);
+    await deleteMonitor(monitorId);
+    if (selectedMonitorId === monitorId) {
+      setSelectedMonitorId(null);
+    }
+    await loadAllData();
+    showToast(`Deleted endpoint "${target?.name || monitorId}"`);
+  };
+
+  const handleRunCheck = async (monitorId: number, simulate?: 'success' | 'failure') => {
+    const res = await triggerMonitorCheck(monitorId, simulate);
+    await loadAllData();
+    showToast(
+      res.is_success
+        ? `Check passed (HTTP ${res.status_code ?? 200} in ${Math.round(res.latency_ms ?? 0)}ms)`
+        : `Check failed (${res.error_message || 'HTTP Error'})`
+    );
+  };
+
+  const selectedMonitor =
+    selectedMonitorId !== null ? monitors.find((m) => m.id === selectedMonitorId) || null : null;
+
+  const openIncidentMonitorIds = new Set(
+    incidents.filter((inc) => inc.status === 'open').map((inc) => inc.monitor_id)
+  );
+
+  // Aggregate recent checks across all monitors for the global Overview chart
+  const allRecentChecks = Object.values(checksByMonitor)
+    .flat()
+    .sort((a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime())
+    .slice(0, 30);
+
+  return (
+    <div className="min-h-screen flex bg-[#F4F7FB] dark:bg-[#0A0D12] text-slate-900 dark:text-slate-100">
+      {/* Left Sidebar Navigation matching Reference Photo 1 (Light) & Photo 2 (Dark) */}
+      <aside className="w-64 shrink-0 border-r border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-[#0D1117] flex flex-col justify-between">
+        <div className="p-4 space-y-6">
+          {/* Brand Lockup */}
+          <div className="flex items-center justify-between px-2 pt-1">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-xs">
+                W
+              </div>
+              <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+                Uptime Watcher
+              </span>
+            </div>
+          </div>
+
+          {/* Primary Navigation */}
+          <nav className="space-y-1" aria-label="Main Navigation">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedMonitorId(null);
+                setActiveTab('overview');
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'overview' && !selectedMonitor
+                  ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
+                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4 shrink-0" />
+              <span>Dashboard</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedMonitorId(null);
+                setActiveTab('monitors');
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'monitors' || selectedMonitor
+                  ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
+                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <Monitor className="w-4 h-4 shrink-0" />
+                <span>Endpoints</span>
+              </span>
+              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-neutral-500">
+                {monitors.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedMonitorId(null);
+                setActiveTab('incidents');
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'incidents' && !selectedMonitor
+                  ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
+                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Incidents</span>
+              </span>
+              {summary && summary.open_incidents > 0 && (
+                <span className="text-[11px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
+                  {summary.open_incidents} open
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedMonitorId(null);
+                setActiveTab('guide');
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'guide' && !selectedMonitor
+                  ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
+                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span>Deploy &amp; API Guide</span>
+            </button>
+          </nav>
+
+          {/* Direct Monitor Shortcuts matching Reference Photo 2 Sidebar */}
+          <div className="pt-4 border-t border-slate-200/80 dark:border-neutral-800">
+            <div className="flex items-center justify-between px-2 mb-2">
+              <span className="text-[11px] font-mono text-slate-400 dark:text-neutral-500">
+                Configured Endpoints
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMonitor(null);
+                  setIsMonitorModalOpen(true);
+                }}
+                aria-label="Quick add endpoint"
+                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-500 dark:text-neutral-400 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="space-y-0.5">
+              {monitors.map((m) => {
+                const state = classifyMonitorHealth(
+                  m,
+                  checksByMonitor[m.id] || [],
+                  openIncidentMonitorIds.has(m.id)
+                );
+                const isSelected = selectedMonitorId === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setSelectedMonitorId(m.id)}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-slate-100 dark:bg-neutral-800 text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900'
+                    }`}
+                  >
+                    <span className="truncate font-mono">{m.name}</span>
+                    <span
+                      className={`text-[10px] font-mono uppercase shrink-0 ml-2 ${
+                        state === 'up'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : state === 'down'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : state === 'degraded'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {state}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Sidebar Footer: Theme Switch & User Account Profile */}
+        <div className="p-4 border-t border-slate-200/80 dark:border-neutral-800 space-y-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-xs font-medium text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              {theme === 'dark' ? (
+                <Moon className="w-3.5 h-3.5 text-sky-400" />
+              ) : (
+                <Sun className="w-3.5 h-3.5 text-amber-500" />
+              )}
+              <span>{theme === 'dark' ? 'Dark Telemetry Theme' : 'Light Assure Theme'}</span>
+            </span>
+            <span className="text-[11px] font-mono text-slate-400">Switch</span>
+          </button>
+
+          <div className="flex items-center justify-between px-1 pt-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-full bg-sky-100 dark:bg-neutral-800 text-sky-700 dark:text-sky-400 flex items-center justify-center text-xs font-bold shrink-0">
+                {user.email.slice(0, 1).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  {user.email}
+                </p>
+                <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 whitespace-nowrap">
+                  JWT Bearer Active
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsAuthModalOpen(true)}
+              aria-label="Switch user account"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar Contract: Breadcrumb Trail on left, Theme & Primary Action on right */}
+        <header className="h-14 px-6 border-b border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-[#0D1117] flex items-center justify-between gap-8">
+          <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-neutral-400 truncate">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedMonitorId(null);
+                setActiveTab('monitors');
+              }}
+              className="hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Endpoints
+            </button>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            {selectedMonitor ? (
+              <>
+                <span className="text-slate-900 dark:text-slate-100 font-semibold truncate">
+                  {selectedMonitor.name}
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                <span>Overview</span>
+              </>
+            ) : (
+              <span className="text-slate-900 dark:text-slate-100 font-semibold capitalize">
+                {activeTab === 'monitors' ? 'Endpoints' : activeTab}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle color theme"
+              className="p-2 rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingMonitor(null);
+                setIsMonitorModalOpen(true);
+              }}
+              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              + Add Endpoint
+            </button>
+          </div>
+        </header>
+
+        {/* Toast Feedback Banner */}
+        {toastMessage && (
+          <div
+            role="status"
+            className="mx-6 mt-4 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-blue-950/90 border border-slate-800 dark:border-blue-800 text-xs font-mono text-white flex items-center justify-between"
+          >
+            <span>{toastMessage}</span>
+            <button
+              type="button"
+              onClick={() => setToastMessage(null)}
+              className="text-slate-400 hover:text-white ml-4 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Viewport Workspace */}
+        <main className="flex-1 p-6 max-w-7xl w-full mx-auto">
+          {loading ? (
+            <div className="space-y-4">
+              <div className="h-24 rounded-xl bg-white dark:bg-[#11161F] border border-slate-200 dark:border-neutral-800 animate-pulse" />
+              <div className="grid grid-cols-4 gap-4">
+                {[1, 2, 3, 4].map((n) => (
+                  <div
+                    key={n}
+                    className="h-28 rounded-xl bg-white dark:bg-[#11161F] border border-slate-200 dark:border-neutral-800 animate-pulse"
+                  />
+                ))}
+              </div>
+            </div>
+          ) : selectedMonitor ? (
+            <MonitorDetailView
+              monitor={selectedMonitor}
+              checks={checksByMonitor[selectedMonitor.id] || []}
+              incidents={incidents}
+              onBack={() => setSelectedMonitorId(null)}
+              onRunCheck={handleRunCheck}
+              onEdit={(mon) => {
+                setEditingMonitor(mon);
+                setIsMonitorModalOpen(true);
+              }}
+              onDelete={handleDeleteMonitor}
+            />
+          ) : activeTab === 'monitors' ? (
+            <MonitorsListView
+              monitors={monitors}
+              checksByMonitor={checksByMonitor}
+              incidents={incidents}
+              onSelectMonitor={(id) => setSelectedMonitorId(id)}
+              onOpenCreateModal={() => {
+                setEditingMonitor(null);
+                setIsMonitorModalOpen(true);
+              }}
+              onOpenEditModal={(mon) => {
+                setEditingMonitor(mon);
+                setIsMonitorModalOpen(true);
+              }}
+              onToggleActive={handleToggleMonitorActive}
+              onDeleteMonitor={handleDeleteMonitor}
+              onRunCheck={(id) => handleRunCheck(id)}
+            />
+          ) : activeTab === 'overview' ? (
+            <div className="space-y-6">
+              {/* Overview Global Summary + Percentile Telemetry */}
+              <div className="border border-slate-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-white dark:bg-[#0D1117]">
+                <div className="p-6 border-b border-slate-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                      Global Telemetry Overview
+                    </h1>
+                    <p className="text-xs font-mono text-slate-500 dark:text-neutral-400 mt-1">
+                      24-hour aggregate metrics across {summary?.total_monitors ?? monitors.length}{' '}
+                      endpoints ({summary?.checks_last_24h ?? 0} total probes)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('monitors')}
+                    className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-neutral-800 hover:bg-slate-50 dark:hover:bg-neutral-800 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Manage All Endpoints
+                  </button>
+                </div>
+
+                {/* 4-Column Top Summary Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 dark:border-neutral-800 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-neutral-800">
+                  <div className="p-5">
+                    <p className="text-xs font-mono text-slate-500 dark:text-neutral-400">
+                      24h Uptime
+                    </p>
+                    <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1.5">
+                      {summary?.uptime_percentage_24h !== null &&
+                      summary?.uptime_percentage_24h !== undefined
+                        ? `${summary.uptime_percentage_24h.toFixed(2)}%`
+                        : '100.00%'}
+                    </p>
+                  </div>
+                  <div className="p-5">
+                    <p className="text-xs font-mono text-slate-500 dark:text-neutral-400">
+                      Successful Checks (24h)
+                    </p>
+                    <p className="text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1.5">
+                      {summary?.successful_checks_last_24h ?? 0}
+                    </p>
+                  </div>
+                  <div className="p-5">
+                    <p className="text-xs font-mono text-slate-500 dark:text-neutral-400">
+                      Failed Checks (24h)
+                    </p>
+                    <p className="text-2xl font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1.5">
+                      {summary?.failed_checks_last_24h ?? 0}
+                    </p>
+                  </div>
+                  <div className="p-5">
+                    <p className="text-xs font-mono text-slate-500 dark:text-neutral-400">
+                      Open Incidents
+                    </p>
+                    <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1.5">
+                      {summary?.open_incidents ?? 0}
+                    </p>
+                  </div>
+                </div>
+
+                {/* 5-Column Latency Percentile Strip (P50-P99) */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 border-b border-slate-200 dark:border-neutral-800 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-neutral-800 bg-slate-50/50 dark:bg-[#0A0D12]">
+                  {[
+                    { label: 'P50', value: summary?.latency_ms.p50 ?? null },
+                    { label: 'P75', value: summary?.latency_ms.p75 ?? null },
+                    { label: 'P90', value: summary?.latency_ms.p90 ?? null },
+                    { label: 'P95', value: summary?.latency_ms.p95 ?? null },
+                    { label: 'P99', value: summary?.latency_ms.p99 ?? null },
+                  ].map((p) => (
+                    <div key={p.label} className="p-4">
+                      <span className="text-xs font-mono text-slate-500 dark:text-neutral-400">
+                        {p.label} Latency
+                      </span>
+                      <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-1.5">
+                        {p.value !== null ? Math.round(p.value).toLocaleString() : '—'}
+                        <span className="text-xs font-normal text-slate-400 ml-1">ms</span>
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Global Telemetry Charts */}
+                <TelemetryCharts checks={allRecentChecks} />
+              </div>
+
+              {/* Monitor List below Overview */}
+              <MonitorsListView
+                monitors={monitors}
+                checksByMonitor={checksByMonitor}
+                incidents={incidents}
+                onSelectMonitor={(id) => setSelectedMonitorId(id)}
+                onOpenCreateModal={() => {
+                  setEditingMonitor(null);
+                  setIsMonitorModalOpen(true);
+                }}
+                onOpenEditModal={(mon) => {
+                  setEditingMonitor(mon);
+                  setIsMonitorModalOpen(true);
+                }}
+                onToggleActive={handleToggleMonitorActive}
+                onDeleteMonitor={handleDeleteMonitor}
+                onRunCheck={(id) => handleRunCheck(id)}
+              />
+            </div>
+          ) : activeTab === 'incidents' ? (
+            <IncidentsView
+              incidents={incidents}
+              monitors={monitors}
+              onSelectMonitor={(id) => setSelectedMonitorId(id)}
+              onRecoverMonitor={(id) => handleRunCheck(id, 'success')}
+            />
+          ) : (
+            /* Deploy & Architecture Guide View */
+            <div className="space-y-6">
+              <div className="rounded-xl bg-white dark:bg-[#11161F] border border-slate-200 dark:border-neutral-800 p-6">
+                <div className="flex items-center gap-2.5 mb-2">
+                  <ShieldCheck className="w-5 h-5 text-emerald-500" />
+                  <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                    Watcher Backend Verification &amp; Deployment Guide (Netlify + Render)
+                  </h1>
+                </div>
+                <p className="text-sm text-slate-600 dark:text-neutral-400">
+                  Everything is organized into a clean, modular folder structure so you never get
+                  lost searching for files. Below is the complete map of how the project works and
+                  how to connect Netlify and Render.
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100 mb-2">
+                      <Server className="w-4 h-4 text-blue-500" />
+                      <span>1. Backend Fixes Applied (FastAPI + SSRF Guard)</span>
+                    </div>
+                    <ul className="space-y-1.5 text-xs text-slate-600 dark:text-neutral-400">
+                      <li>
+                        · <code>app/core/ssrf.py</code>: Blocks private, loopback (127.0.0.1),
+                        link-local, and cloud metadata IPs (169.254.169.254) and validates DNS on
+                        every redirect hop.
+                      </li>
+                      <li>
+                        · <code>app/schemas/monitor.py</code>: Rejects unsafe URLs immediately via
+                        Pydantic <code>@field_validator(&quot;url&quot;)</code>.
+                      </li>
+                      <li>
+                        · <code>app/scheduler/scheduler.py</code>: Normalized naive/aware timestamps
+                        and isolated per-monitor errors so a single failure never stops polling.
+                      </li>
+                      <li>
+                        · <code>tests/test_ssrf.py</code>: 6 automated SSRF &amp; DNS-rebinding unit
+                        tests verified passing.
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100 mb-2">
+                      <Terminal className="w-4 h-4 text-emerald-500" />
+                      <span>2. Clean Frontend Folder Architecture</span>
+                    </div>
+                    <ul className="space-y-1.5 text-xs text-slate-600 dark:text-neutral-400 font-mono">
+                      <li>· src/api/ — client.ts, auth.ts, monitors.ts, dashboard.ts, incidents.ts</li>
+                      <li>· src/components/charts/ — TelemetryCharts.tsx (Uptime &amp; Latency)</li>
+                      <li>· src/features/monitors/ — MonitorsListView, MonitorDetailView, FormModal</li>
+                      <li>· src/features/incidents/ — IncidentsView &amp; Event Timeline</li>
+                      <li>· src/lib/ — monitoring.ts (pure logic) &amp; monitoring.test.ts</li>
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="mt-6 p-4 rounded-lg bg-sky-50/70 dark:bg-neutral-900/70 border border-sky-200/70 dark:border-neutral-800 text-xs space-y-2">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    Connecting Netlify (Frontend) to Render (FastAPI Backend)
+                  </p>
+                  <p className="text-slate-600 dark:text-neutral-300">
+                    1. On <strong>Render</strong>: Deploy the Python backend with Start Command{' '}
+                    <code>uvicorn main:app --host 0.0.0.0 --port $PORT</code> and set{' '}
+                    <code>DATABASE_URL</code> (your Neon Postgres URL), <code>SECRET_KEY</code>, and{' '}
+                    <code>CORS_ORIGINS_RAW=https://your-site.netlify.app</code>.
+                  </p>
+                  <p className="text-slate-600 dark:text-neutral-300">
+                    2. On <strong>Netlify</strong>: Set Build Command <code>npm run build</code>,
+                    Publish Directory <code>dist</code>, and Environment Variable{' '}
+                    <code>VITE_API_BASE_URL=https://your-render-service.onrender.com/api/v1</code>.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Create / Edit Monitor Modal */}
+      <MonitorFormModal
+        isOpen={isMonitorModalOpen}
+        initialMonitor={editingMonitor}
+        onClose={() => setIsMonitorModalOpen(false)}
+        onSubmitCreate={handleCreateMonitor}
+        onSubmitUpdate={handleUpdateMonitor}
+      />
+
+      {/* JWT Login / Register Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        onSuccess={(loggedInUser) => {
+          setUser(loggedInUser);
+          loadAllData();
+          showToast(`Signed in as ${loggedInUser.email}`);
+        }}
+      />
+    </div>
+  );
+};
+export default App;

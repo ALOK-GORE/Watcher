@@ -1,0 +1,5 @@
+{
+  "name": "Watcher — API Monitoring & Incident Management",
+  "description": "Production-grade API uptime monitoring, real-time latency percentiles (P50-P99), check history telemetry, and automated incident lifecycle management.",
+  "requestFramePermissions": []
+}
