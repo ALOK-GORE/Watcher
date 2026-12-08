@@ -1,19 +1,14 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string) || '/api/v1';
 const TOKEN_STORAGE_KEY = 'watcher_access_token';
-const DEFAULT_DEMO_TOKEN = 'watcher-demo-jwt-token-2026';
 
-export function getStoredToken(): string {
+export function getStoredToken(): string | null {
   const saved = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-  if (saved !== null) {
-    return saved;
-  }
-  sessionStorage.setItem(TOKEN_STORAGE_KEY, DEFAULT_DEMO_TOKEN);
-  return DEFAULT_DEMO_TOKEN;
+  return saved && saved.trim() ? saved.trim() : null;
 }
 
 export function setStoredToken(token: string | null): void {
-  if (token === null) {
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, '');
+  if (!token) {
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   } else {
     sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
   }

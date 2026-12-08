@@ -7,7 +7,10 @@ from app import models  # noqa: F401
 
 config = context.config
 if config.config_file_name:
-    fileConfig(config.config_file_name)
+    try:
+        fileConfig(config.config_file_name, disable_existing_loggers=False)
+    except KeyError:
+        pass
 target_metadata = Base.metadata
 
 def run_migrations_offline():

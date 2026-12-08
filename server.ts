@@ -25,20 +25,18 @@ function hashPassword(pw: string): string {
   return crypto.createHash('sha256').update(`watcher_salt_${pw}`).digest('hex');
 }
 
-// Seed default demo user so the app works immediately out of the box,
-// while also supporting full Register / Login / Logout flows.
+// Neutral guest workspace record (id=1) for unauthenticated preview,
+// while registered users get their own isolated user_id and JWT token.
 const users: StoredUser[] = [
   {
     id: 1,
-    email: 'alokgore07@gmail.com',
+    email: 'guest@watcher.local',
     is_active: true,
-    password_hash: hashPassword('watcher123'),
+    password_hash: hashPassword('guest-workspace'),
   },
 ];
 
 const tokens = new Map<string, number>();
-const DEFAULT_DEMO_TOKEN = 'watcher-demo-jwt-token-2026';
-tokens.set(DEFAULT_DEMO_TOKEN, 1);
 
 let nextUserId = 2;
 let nextMonitorId = 6;
@@ -411,11 +409,27 @@ async function performLiveOrSimulatedCheck(
   return result;
 }
 
+function getStrictlyAuthenticatedUser(req: Request, res: Response): StoredUser | null {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ detail: 'Not authenticated' });
+    return null;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const userId = tokens.get(token);
+  const user = users.find((u) => u.id === userId);
+  if (!user || !user.is_active) {
+    res.status(401).json({ detail: 'Invalid authentication credentials' });
+    return null;
+  }
+  return user;
+}
+
 function getAuthenticatedUser(req: Request, res: Response): StoredUser | null {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ detail: 'Invalid authentication credentials' });
-    return null;
+    // When browsing without an account before logging in, use the guest workspace (id=1)
+    return users[0];
   }
   const token = authHeader.slice('Bearer '.length).trim();
   const userId = tokens.get(token);
@@ -512,7 +526,7 @@ async function startServer() {
   });
 
   app.get('/api/v1/auth/me', (req, res) => {
-    const user = getAuthenticatedUser(req, res);
+    const user = getStrictlyAuthenticatedUser(req, res);
     if (!user) return;
     return res.json({
       id: user.id,

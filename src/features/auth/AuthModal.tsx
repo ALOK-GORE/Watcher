@@ -1,20 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Lock, Mail, AlertCircle } from 'lucide-react';
 import { loginUser, registerUser } from '../../api/auth';
 import { UserRecord } from '../../lib/monitoring';
 
 interface AuthModalProps {
   isOpen: boolean;
+  initialMode?: 'login' | 'register';
   onClose: () => void;
   onSuccess: (user: UserRecord) => void;
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('alokgore07@gmail.com');
-  const [password, setPassword] = useState('watcher123');
+export const AuthModal: React.FC<AuthModalProps> = ({
+  isOpen,
+  initialMode = 'login',
+  onClose,
+  onSuccess,
+}) => {
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setError(null);
+    }
+  }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
 
@@ -24,9 +37,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     setLoading(true);
     try {
       if (mode === 'register') {
-        await registerUser(email, password);
+        await registerUser(email.trim(), password);
       }
-      const res = await loginUser(email, password);
+      const res = await loginUser(email.trim(), password);
+      setEmail('');
+      setPassword('');
       onSuccess(res.user);
       onClose();
     } catch (err: unknown) {
@@ -49,7 +64,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             id="auth-modal-title"
             className="text-base font-semibold text-slate-900 dark:text-slate-100"
           >
-            {mode === 'login' ? 'Sign In to Watcher API' : 'Register New Watcher Account'}
+            {mode === 'login' ? 'Log In to Your Account' : 'Create a New Watcher Account'}
           </h2>
           <button
             type="button"
@@ -58,6 +73,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Mode Switch Tabs inside Modal */}
+        <div className="grid grid-cols-2 p-1.5 mx-6 mt-5 rounded-lg bg-slate-100 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800">
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setMode('login');
+            }}
+            className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              mode === 'login'
+                ? 'bg-white dark:bg-neutral-800 text-slate-900 dark:text-white shadow-2xs'
+                : 'text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            Log In
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setMode('register');
+            }}
+            className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              mode === 'register'
+                ? 'bg-white dark:bg-neutral-800 text-slate-900 dark:text-white shadow-2xs'
+                : 'text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            Register
           </button>
         </div>
 
@@ -85,9 +132,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                 id="auth-email-input"
                 type="email"
                 required
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-9 pr-3.5 py-2 text-sm rounded-lg bg-slate-50 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full pl-9 pr-3.5 py-2 text-sm rounded-lg bg-slate-50 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
           </div>
@@ -106,9 +154,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                 type="password"
                 required
                 minLength={8}
+                placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-9 pr-3.5 py-2 text-sm rounded-lg bg-slate-50 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full pl-9 pr-3.5 py-2 text-sm rounded-lg bg-slate-50 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
           </div>
@@ -121,24 +170,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             {loading
               ? 'Authenticating...'
               : mode === 'login'
-              ? 'Sign In with JWT Bearer'
-              : 'Create Account & Sign In'}
+              ? 'Log In'
+              : 'Create Account & Log In'}
           </button>
-
-          <div className="text-center pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setMode((m) => (m === 'login' ? 'register' : 'login'));
-              }}
-              className="text-xs text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-            >
-              {mode === 'login'
-                ? 'Need a new account? Register here'
-                : 'Already have an account? Sign in'}
-            </button>
-          </div>
         </form>
       </div>
     </div>

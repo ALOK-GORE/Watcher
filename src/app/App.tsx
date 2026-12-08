@@ -10,6 +10,9 @@ import {
   Plus,
   ChevronRight,
   LogIn,
+  LogOut,
+  UserPlus,
+  User,
   ShieldCheck,
   Terminal,
   Server,
@@ -22,7 +25,8 @@ import {
   DashboardSummary,
   classifyMonitorHealth,
 } from '../lib/monitoring';
-import { fetchCurrentUser } from '../api/auth';
+import { fetchCurrentUser, logoutUser } from '../api/auth';
+import { getStoredToken } from '../api/client';
 import {
   fetchMonitors,
   fetchMonitorChecks,
@@ -50,11 +54,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('monitors');
   const [selectedMonitorId, setSelectedMonitorId] = useState<number | null>(null);
 
-  const [user, setUser] = useState<UserRecord>({
-    id: 1,
-    email: 'alokgore07@gmail.com',
-    is_active: true,
-  });
+  const [user, setUser] = useState<UserRecord | null>(null);
   const [monitors, setMonitors] = useState<MonitorRecord[]>([]);
   const [checksByMonitor, setChecksByMonitor] = useState<Record<number, CheckResultRecord[]>>({});
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
@@ -65,6 +65,7 @@ export const App: React.FC = () => {
   const [isMonitorModalOpen, setIsMonitorModalOpen] = useState(false);
   const [editingMonitor, setEditingMonitor] = useState<MonitorRecord | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -75,20 +76,30 @@ export const App: React.FC = () => {
 
   const loadAllData = useCallback(async () => {
     try {
-      const [me, monitorList, dashSummary, incidentList] = await Promise.all([
-        fetchCurrentUser(),
-        fetchMonitors(),
-        fetchDashboardSummary(),
-        fetchIncidents(),
+      const token = getStoredToken();
+      if (token) {
+        try {
+          const me = await fetchCurrentUser();
+          setUser(me);
+        } catch {
+          setUser(null);
+        }
+      } else {
+        setUser(null);
+      }
+
+      const [monitorList, dashSummary, incidentList] = await Promise.all([
+        fetchMonitors().catch(() => [] as MonitorRecord[]),
+        fetchDashboardSummary().catch(() => null),
+        fetchIncidents().catch(() => [] as IncidentRecord[]),
       ]);
-      setUser(me);
       setMonitors(monitorList);
       setSummary(dashSummary);
       setIncidents(incidentList);
 
       const checksEntries = await Promise.all(
         monitorList.map(async (m) => {
-          const checks = await fetchMonitorChecks(m.id, 50);
+          const checks = await fetchMonitorChecks(m.id, 50).catch(() => [] as CheckResultRecord[]);
           return [m.id, checks] as const;
         })
       );
@@ -103,6 +114,13 @@ export const App: React.FC = () => {
       setLoading(false);
     }
   }, []);
+
+  const handleLogout = useCallback(() => {
+    logoutUser();
+    setUser(null);
+    loadAllData();
+    showToast('Signed out of account');
+  }, [loadAllData]);
 
   useEffect(() => {
     loadAllData();
@@ -331,29 +349,73 @@ export const App: React.FC = () => {
             <span className="text-[11px] font-mono text-slate-400">Switch</span>
           </button>
 
-          <div className="flex items-center justify-between px-1 pt-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-full bg-sky-100 dark:bg-neutral-800 text-sky-700 dark:text-sky-400 flex items-center justify-center text-xs font-bold shrink-0">
-                {user.email.slice(0, 1).toUpperCase()}
+          {user ? (
+            <div className="flex items-center justify-between px-1 pt-1 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-full bg-sky-100 dark:bg-neutral-800 text-sky-700 dark:text-sky-400 flex items-center justify-center text-xs font-bold shrink-0">
+                  {user.email.slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                    {user.email}
+                  </p>
+                  <p className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                    Signed In
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {user.email}
-                </p>
-                <p className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 whitespace-nowrap">
-                  JWT Bearer Active
-                </p>
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Log out"
+                title="Log Out"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-neutral-800 text-xs font-medium text-slate-600 dark:text-neutral-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Log Out</span>
+              </button>
+            </div>
+          ) : (
+            <div className="pt-1 space-y-2">
+              <div className="flex items-center gap-2 px-1">
+                <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-500 dark:text-neutral-400 flex items-center justify-center shrink-0">
+                  <User className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
+                    Not Signed In
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-400 dark:text-neutral-500 whitespace-nowrap">
+                    Guest Mode
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('login');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-semibold text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Log In</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('register');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Register</span>
+                </button>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsAuthModalOpen(true)}
-              aria-label="Switch user account"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" />
-            </button>
-          </div>
+          )}
         </div>
       </aside>
 
@@ -388,7 +450,32 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {!user && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('login');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('register');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Register
+                </button>
+              </>
+            )}
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -644,20 +731,18 @@ export const App: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="mt-6 p-4 rounded-lg bg-sky-50/70 dark:bg-neutral-900/70 border border-sky-200/70 dark:border-neutral-800 text-xs space-y-2">
+                <div className="mt-6 p-4 rounded-lg bg-sky-50/70 dark:bg-neutral-900/70 border border-sky-200/70 dark:border-neutral-800 text-xs space-y-2.5">
                   <p className="font-semibold text-slate-900 dark:text-slate-100">
-                    Connecting Netlify (Frontend) to Render (FastAPI Backend)
+                    3-Step Live Deployment Guide: Neon (Database) → Render (Backend) → Vercel (Frontend)
                   </p>
                   <p className="text-slate-600 dark:text-neutral-300">
-                    1. On <strong>Render</strong>: Deploy the Python backend with Start Command{' '}
-                    <code>uvicorn main:app --host 0.0.0.0 --port $PORT</code> and set{' '}
-                    <code>DATABASE_URL</code> (your Neon Postgres URL), <code>SECRET_KEY</code>, and{' '}
-                    <code>CORS_ORIGINS_RAW=https://your-site.netlify.app</code>.
+                    1. <strong>Neon PostgreSQL</strong>: Create a project at <code>neon.tech</code>, copy your connection string, and change the prefix from <code>postgresql://</code> to <code>postgresql+psycopg://</code> (keep <code>?sslmode=require</code> at the end).
                   </p>
                   <p className="text-slate-600 dark:text-neutral-300">
-                    2. On <strong>Netlify</strong>: Set Build Command <code>npm run build</code>,
-                    Publish Directory <code>dist</code>, and Environment Variable{' '}
-                    <code>VITE_API_BASE_URL=https://your-render-service.onrender.com/api/v1</code>.
+                    2. <strong>Render (FastAPI Backend)</strong>: Create a new <strong>Web Service</strong> connected to your GitHub repo. Set Build Command to <code>pip install -r requirements.txt &amp;&amp; alembic upgrade head</code> and Start Command to <code>uvicorn main:app --host 0.0.0.0 --port $PORT</code>. Add environment variables: <code>DATABASE_URL</code> (your Neon string), <code>SECRET_KEY</code> (a long random string), and <code>CORS_ORIGINS_RAW</code> (your Vercel URL, e.g. <code>https://your-app.vercel.app</code>).
+                  </p>
+                  <p className="text-slate-600 dark:text-neutral-300">
+                    3. <strong>Vercel (React + Vite Frontend)</strong>: Import the repo on Vercel (Framework Preset: <strong>Vite</strong>, Build Command: <code>npm run build</code>, Output Directory: <code>dist</code>). Add Environment Variable <code>VITE_API_BASE_URL=https://your-render-service.onrender.com/api/v1</code> and deploy.
                   </p>
                 </div>
               </div>
@@ -678,6 +763,7 @@ export const App: React.FC = () => {
       {/* JWT Login / Register Modal */}
       <AuthModal
         isOpen={isAuthModalOpen}
+        initialMode={authModalMode}
         onClose={() => setIsAuthModalOpen(false)}
         onSuccess={(loggedInUser) => {
           setUser(loggedInUser);
