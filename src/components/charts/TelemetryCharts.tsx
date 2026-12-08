@@ -78,7 +78,7 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 border-b border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0D1117]">
       {/* Left Column: Uptime Bar Strip */}
-      <div className="p-6 lg:border-r border-b lg:border-b-0 border-slate-200 dark:border-neutral-800 flex flex-col justify-between">
+      <div className="p-4 sm:p-6 lg:border-r border-b lg:border-b-0 border-slate-200 dark:border-neutral-800 flex flex-col justify-between">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Uptime</h3>
@@ -86,7 +86,7 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
               Uptime across recent checks
             </p>
           </div>
-          <div className="flex items-center gap-3 text-xs font-mono text-slate-600 dark:text-neutral-400">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-mono text-slate-600 dark:text-neutral-400">
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800">
               <span className="w-2 h-2 rounded-xs bg-emerald-500" />
               Ok
@@ -108,7 +108,7 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
           </div>
         ) : (
           <div>
-            <div className="flex items-end gap-1.5 h-32 px-1 pt-2">
+            <div className="flex items-end gap-1 sm:gap-1.5 h-32 px-1 pt-2">
               {ordered.map((c, idx) => {
                 const isDegraded = c.is_success && (c.latency_ms ?? 0) > 650;
                 const barColor = !c.is_success
@@ -123,6 +123,7 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
                     type="button"
                     onMouseEnter={() => setHoveredIndex(idx)}
                     onFocus={() => setHoveredIndex(idx)}
+                    onClick={() => setHoveredIndex(idx)}
                     aria-label={`Check at ${formatDateTime(c.checked_at)}: ${
                       c.is_success ? 'Operational' : 'Failed'
                     } (${c.latency_ms ?? 0}ms)`}
@@ -139,12 +140,15 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 dark:text-neutral-500 mt-3 pt-2 border-t border-slate-100 dark:border-neutral-800/80">
-              <span>{formatDateTime(ordered[0].checked_at)}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400 dark:text-neutral-500 mt-3 pt-2 border-t border-slate-100 dark:border-neutral-800/80">
+              <span className="hidden sm:inline">{formatDateTime(ordered[0].checked_at)}</span>
               {hoveredCheck && (
                 <span className="text-slate-700 dark:text-neutral-300">
-                  {hoveredCheck.is_success ? 'HTTP ' + (hoveredCheck.status_code ?? 200) : 'ERR ' + (hoveredCheck.status_code ?? 503)}{' '}
-                  · {Math.round(hoveredCheck.latency_ms ?? 0)}ms · {formatShortTime(hoveredCheck.checked_at)}
+                  {hoveredCheck.is_success
+                    ? 'HTTP ' + (hoveredCheck.status_code ?? 200)
+                    : 'ERR ' + (hoveredCheck.status_code ?? 503)}{' '}
+                  · {Math.round(hoveredCheck.latency_ms ?? 0)}ms ·{' '}
+                  {formatShortTime(hoveredCheck.checked_at)}
                 </span>
               )}
               <span>{formatDateTime(ordered[ordered.length - 1].checked_at)}</span>
@@ -154,7 +158,7 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
       </div>
 
       {/* Right Column: Multi-layer Latency Curve Chart */}
-      <div className="p-6 flex flex-col justify-between">
+      <div className="p-4 sm:p-6 flex flex-col justify-between">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Latency</h3>

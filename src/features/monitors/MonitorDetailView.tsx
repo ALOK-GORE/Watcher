@@ -150,8 +150,8 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
   return (
     <div className="border border-slate-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-white dark:bg-[#0D1117] shadow-xs">
       {/* Header Bar with Endpoint Title, URL, Region/Time selectors, and Check controls */}
-      <div className="p-6 border-b border-slate-200 dark:border-neutral-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
+      <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-neutral-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="min-w-0">
           <button
             type="button"
             onClick={onBack}
@@ -160,8 +160,8 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Endpoints
           </button>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {monitor.name}
             </h1>
             <span className="text-xs font-mono text-slate-500 dark:text-neutral-400">
@@ -169,12 +169,12 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
               {monitor.expected_status_code}
             </span>
           </div>
-          <p className="text-sm font-mono text-slate-500 dark:text-neutral-400 mt-1">
+          <p className="text-xs sm:text-sm font-mono text-slate-500 dark:text-neutral-400 mt-1 break-all sm:break-normal truncate">
             {monitor.url}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <select
             aria-label="Region filter"
             value={selectedRegion}

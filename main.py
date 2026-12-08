@@ -27,10 +27,20 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
+    allow_origin_regex=r"https?://.*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request, exc: Exception):
+    from fastapi.responses import JSONResponse
+    logger.exception("Unhandled backend error: %s", exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Internal server error: {exc.__class__.__name__}"},
+    )
 
 app.include_router(api_router, prefix="/api/v1")
 

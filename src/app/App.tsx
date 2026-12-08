@@ -16,6 +16,8 @@ import {
   ShieldCheck,
   Terminal,
   Server,
+  Menu,
+  X,
 } from 'lucide-react';
 import {
   UserRecord,
@@ -66,6 +68,7 @@ export const App: React.FC = () => {
   const [editingMonitor, setEditingMonitor] = useState<MonitorRecord | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -178,104 +181,133 @@ export const App: React.FC = () => {
     .slice(0, 30);
 
   return (
-    <div className="min-h-screen flex bg-[#F4F7FB] dark:bg-[#0A0D12] text-slate-900 dark:text-slate-100">
-      {/* Left Sidebar Navigation matching Reference Photo 1 (Light) & Photo 2 (Dark) */}
-      <aside className="w-64 shrink-0 border-r border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-[#0D1117] flex flex-col justify-between">
-        <div className="p-4 space-y-6">
-          {/* Brand Lockup */}
-          <div className="flex items-center justify-between px-2 pt-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-xs">
-                W
+    <div className="h-screen overflow-hidden flex bg-[#F4F7FB] dark:bg-[#0A0D12] text-slate-900 dark:text-slate-100">
+      {/* Mobile Drawer Backdrop */}
+      {isMobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs md:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Sidebar Navigation: Fixed viewport height, pinned bottom footer, independent scrollbar for Configured Endpoints */}
+      <aside
+        aria-label="Sidebar Navigation"
+        className={`fixed inset-y-0 left-0 z-50 w-72 md:w-64 h-screen shrink-0 border-r border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-[#0D1117] flex flex-col justify-between overflow-hidden transform transition-transform duration-200 ease-in-out md:static md:translate-x-0 ${
+          isMobileMenuOpen ? 'translate-x-0 shadow-2xl md:shadow-none' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          {/* Stationary Top Brand + Primary Navigation */}
+          <div className="p-4 pb-3 space-y-6 shrink-0">
+            {/* Brand Lockup */}
+            <div className="flex items-center justify-between px-2 pt-1">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-xs">
+                  W
+                </div>
+                <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+                  Uptime Watcher
+                </span>
               </div>
-              <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-                Uptime Watcher
-              </span>
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-neutral-800 md:hidden cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
+
+            {/* Primary Navigation */}
+            <nav className="space-y-1" aria-label="Main Navigation">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMonitorId(null);
+                  setActiveTab('overview');
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === 'overview' && !selectedMonitor
+                    ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4 shrink-0" />
+                <span>Dashboard</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMonitorId(null);
+                  setActiveTab('monitors');
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === 'monitors' || selectedMonitor
+                    ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Monitor className="w-4 h-4 shrink-0" />
+                  <span>Endpoints</span>
+                </span>
+                <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-neutral-500">
+                  {monitors.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMonitorId(null);
+                  setActiveTab('incidents');
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === 'incidents' && !selectedMonitor
+                    ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>Incidents</span>
+                </span>
+                {summary && summary.open_incidents > 0 && (
+                  <span className="text-[11px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
+                    {summary.open_incidents} open
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMonitorId(null);
+                  setActiveTab('guide');
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === 'guide' && !selectedMonitor
+                    ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>Deploy &amp; API Guide</span>
+              </button>
+            </nav>
           </div>
 
-          {/* Primary Navigation */}
-          <nav className="space-y-1" aria-label="Main Navigation">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedMonitorId(null);
-                setActiveTab('overview');
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                activeTab === 'overview' && !selectedMonitor
-                  ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
-                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4 shrink-0" />
-              <span>Dashboard</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedMonitorId(null);
-                setActiveTab('monitors');
-              }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                activeTab === 'monitors' || selectedMonitor
-                  ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
-                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                <Monitor className="w-4 h-4 shrink-0" />
-                <span>Endpoints</span>
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-neutral-500">
-                {monitors.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedMonitorId(null);
-                setActiveTab('incidents');
-              }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                activeTab === 'incidents' && !selectedMonitor
-                  ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
-                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>Incidents</span>
-              </span>
-              {summary && summary.open_incidents > 0 && (
-                <span className="text-[11px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
-                  {summary.open_incidents} open
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedMonitorId(null);
-                setActiveTab('guide');
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                activeTab === 'guide' && !selectedMonitor
-                  ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
-                  : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <BookOpen className="w-4 h-4 shrink-0" />
-              <span>Deploy &amp; API Guide</span>
-            </button>
-          </nav>
-
-          {/* Direct Monitor Shortcuts matching Reference Photo 2 Sidebar */}
-          <div className="pt-4 border-t border-slate-200/80 dark:border-neutral-800">
-            <div className="flex items-center justify-between px-2 mb-2">
+          {/* Configured Endpoints List with its own dedicated scrollbar inside the left sidebar */}
+          <div className="px-4 pt-3 pb-2 border-t border-slate-200/80 dark:border-neutral-800 flex-1 min-h-0 flex flex-col">
+            <div className="flex items-center justify-between px-2 mb-2 shrink-0">
               <span className="text-[11px] font-mono text-slate-400 dark:text-neutral-500">
                 Configured Endpoints
               </span>
@@ -284,6 +316,7 @@ export const App: React.FC = () => {
                 onClick={() => {
                   setEditingMonitor(null);
                   setIsMonitorModalOpen(true);
+                  setIsMobileMenuOpen(false);
                 }}
                 aria-label="Quick add endpoint"
                 className="p-1 rounded hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-500 dark:text-neutral-400 cursor-pointer"
@@ -291,7 +324,7 @@ export const App: React.FC = () => {
                 <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 flex-1 min-h-0 overflow-y-auto pr-1">
               {monitors.map((m) => {
                 const state = classifyMonitorHealth(
                   m,
@@ -303,7 +336,10 @@ export const App: React.FC = () => {
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => setSelectedMonitorId(m.id)}
+                    onClick={() => {
+                      setSelectedMonitorId(m.id);
+                      setIsMobileMenuOpen(false);
+                    }}
                     className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-slate-100 dark:bg-neutral-800 text-slate-900 dark:text-white font-semibold'
@@ -331,8 +367,8 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Sidebar Footer: Theme Switch & User Account Profile */}
-        <div className="p-4 border-t border-slate-200/80 dark:border-neutral-800 space-y-3">
+        {/* Sidebar Footer: Permanently pinned at bottom-left, never pushed down */}
+        <div className="p-4 border-t border-slate-200/80 dark:border-neutral-800 space-y-3 shrink-0 bg-white dark:bg-[#0D1117]">
           <button
             type="button"
             onClick={toggleTheme}
@@ -419,38 +455,46 @@ export const App: React.FC = () => {
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Contract: Breadcrumb Trail on left, Theme & Primary Action on right */}
-        <header className="h-14 px-6 border-b border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-[#0D1117] flex items-center justify-between gap-8">
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-neutral-400 truncate">
+      {/* Right Main Content Area: Fixed viewport height with its own independent scrollbar */}
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        {/* Top Bar Contract: Mobile Menu + Breadcrumb Trail on left, Theme & Primary Action on right */}
+        <header className="h-14 shrink-0 px-3.5 sm:px-6 border-b border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-[#0D1117] flex items-center justify-between gap-2 sm:gap-8">
+          <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-neutral-400 min-w-0 truncate">
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="p-2 -ml-1 rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 md:hidden shrink-0 cursor-pointer"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => {
                 setSelectedMonitorId(null);
                 setActiveTab('monitors');
               }}
-              className="hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+              className="hidden sm:inline hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
             >
               Endpoints
             </button>
-            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <ChevronRight className="hidden sm:inline w-3.5 h-3.5 shrink-0 text-slate-400" />
             {selectedMonitor ? (
               <>
                 <span className="text-slate-900 dark:text-slate-100 font-semibold truncate">
                   {selectedMonitor.name}
                 </span>
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                <span>Overview</span>
+                <ChevronRight className="hidden sm:inline w-3.5 h-3.5 shrink-0 text-slate-400" />
+                <span className="hidden sm:inline">Overview</span>
               </>
             ) : (
-              <span className="text-slate-900 dark:text-slate-100 font-semibold capitalize">
+              <span className="text-slate-900 dark:text-slate-100 font-semibold capitalize truncate">
                 {activeTab === 'monitors' ? 'Endpoints' : activeTab}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {!user && (
               <>
                 <button
@@ -459,7 +503,7 @@ export const App: React.FC = () => {
                     setAuthModalMode('login');
                     setIsAuthModalOpen(true);
                   }}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Log In
                 </button>
@@ -469,7 +513,7 @@ export const App: React.FC = () => {
                     setAuthModalMode('register');
                     setIsAuthModalOpen(true);
                   }}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="hidden sm:inline-flex px-3 py-1.5 text-xs font-semibold rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Register
                 </button>
@@ -480,7 +524,7 @@ export const App: React.FC = () => {
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
-              className="p-2 rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+              className="p-2 rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer shrink-0"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -491,32 +535,72 @@ export const App: React.FC = () => {
                 setEditingMonitor(null);
                 setIsMonitorModalOpen(true);
               }}
-              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               + Add Endpoint
             </button>
           </div>
         </header>
 
-        {/* Toast Feedback Banner */}
-        {toastMessage && (
-          <div
-            role="status"
-            className="mx-6 mt-4 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-blue-950/90 border border-slate-800 dark:border-blue-800 text-xs font-mono text-white flex items-center justify-between"
-          >
-            <span>{toastMessage}</span>
-            <button
-              type="button"
-              onClick={() => setToastMessage(null)}
-              className="text-slate-400 hover:text-white ml-4 cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+        {/* Mobile Quick Navigation Strip (visible only on mobile phones < md) */}
+        <div className="flex md:hidden shrink-0 items-center gap-1 px-3.5 py-2 bg-white dark:bg-[#0D1117] border-b border-slate-200/80 dark:border-neutral-800 overflow-x-auto">
+          {(
+            [
+              { id: 'overview', label: 'Dashboard' },
+              { id: 'monitors', label: `Endpoints (${monitors.length})` },
+              {
+                id: 'incidents',
+                label:
+                  summary && summary.open_incidents > 0
+                    ? `Incidents (${summary.open_incidents})`
+                    : 'Incidents',
+              },
+              { id: 'guide', label: 'Guide' },
+            ] as const
+          ).map((tab) => {
+            const isActive =
+              (tab.id === 'monitors' && (activeTab === 'monitors' || !!selectedMonitor)) ||
+              (tab.id !== 'monitors' && activeTab === tab.id && !selectedMonitor);
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setSelectedMonitorId(null);
+                  setActiveTab(tab.id);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'bg-sky-50 dark:bg-neutral-800 text-blue-600 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-neutral-400'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
 
-        {/* Viewport Workspace */}
-        <main className="flex-1 p-6 max-w-7xl w-full mx-auto">
+        {/* Independently Scrollable Right Viewport Workspace */}
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          {/* Toast Feedback Banner */}
+          {toastMessage && (
+            <div
+              role="status"
+              className="mx-3.5 sm:mx-6 mt-4 px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-blue-950/90 border border-slate-800 dark:border-blue-800 text-xs font-mono text-white flex items-center justify-between"
+            >
+              <span>{toastMessage}</span>
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                className="text-slate-400 hover:text-white ml-4 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          <main className="p-3.5 sm:p-6 max-w-7xl w-full mx-auto">
           {loading ? (
             <div className="space-y-4">
               <div className="h-24 rounded-xl bg-white dark:bg-[#11161F] border border-slate-200 dark:border-neutral-800 animate-pulse" />
@@ -748,7 +832,8 @@ export const App: React.FC = () => {
               </div>
             </div>
           )}
-        </main>
+          </main>
+        </div>
       </div>
 
       {/* Create / Edit Monitor Modal */}

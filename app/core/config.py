@@ -18,7 +18,21 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_origins_raw.split(",") if origin.strip()]
+        origins: list[str] = []
+        for origin in self.cors_origins_raw.split(","):
+            cleaned = origin.strip().strip('"').strip("'").rstrip("/")
+            if cleaned:
+                origins.append(cleaned)
+        return origins
+
+    @property
+    def normalized_database_url(self) -> str:
+        url = self.database_url.strip().strip('"').strip("'")
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        return url
 
 @lru_cache
 def get_settings():
