@@ -67,7 +67,6 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
     }
   };
 
-  // Build unified Timeline rows matching the OpenStatus reference screenshot (Action, Informations, Date)
   const timelineRows: Array<{
     id: string;
     type: 'incident_created' | 'monitor_failed' | 'monitor_recovered' | 'monitor_degraded' | 'check_ok';
@@ -236,7 +235,6 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
         </div>
       </div>
 
-      {/* 4-Column Top Metric Strip (Uptime, Fails, Degraded, Total Pings) matching Photo 2 */}
       <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 dark:border-neutral-800 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-neutral-800">
         <div className="p-5 flex items-center justify-between">
           <div>
@@ -287,7 +285,6 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
         </div>
       </div>
 
-      {/* 5-Column Latency Percentile Strip (P50, P75, P90, P95, P99) matching Photo 2 */}
       <div className="grid grid-cols-2 sm:grid-cols-5 border-b border-slate-200 dark:border-neutral-800 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-neutral-800 bg-slate-50/50 dark:bg-[#0A0D12]">
         {[
           { label: 'P50', value: percentiles.p50, delta: '-4%' },
@@ -315,10 +312,8 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
         ))}
       </div>
 
-      {/* Split 2-Column Uptime & Latency Charts */}
       <TelemetryCharts checks={checks} monitorName={monitor.name} />
 
-      {/* Bottom Event Timeline Table matching Photo 2 */}
       <div className="p-6">
         <div className="mb-4">
           <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Timeline</h3>

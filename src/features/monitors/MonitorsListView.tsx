@@ -107,7 +107,6 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Top Banner Card matching Reference Photo 1 (Uptime Assure) */}
       <div className="rounded-xl bg-sky-50/90 dark:bg-[#11161F] border border-sky-100/80 dark:border-neutral-800 px-4 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -127,7 +126,6 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
         </button>
       </div>
 
-      {/* 4 KPI Summary Cards: 2x2 grid on mobile phones, 4-column row on laptop/desktop */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-xl bg-white dark:bg-[#11161F] border border-slate-200/80 dark:border-neutral-800 p-3.5 sm:p-5">
           <p className="text-[11px] sm:text-xs font-semibold tracking-wider text-slate-500 dark:text-neutral-400">
@@ -182,7 +180,6 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
         </div>
       </div>
 
-      {/* Search & Segmented Filter Bar matching Reference Photo 1 */}
       <div className="rounded-xl bg-white dark:bg-[#11161F] border border-slate-200/80 dark:border-neutral-800 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -229,7 +226,6 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
         </div>
       </div>
 
-      {/* Endpoint Rows List matching Reference Photo 1 */}
       {filtered.length === 0 ? (
         <div className="rounded-xl bg-white dark:bg-[#11161F] border border-slate-200/80 dark:border-neutral-800 p-10 text-center">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-200">

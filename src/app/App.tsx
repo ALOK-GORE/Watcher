@@ -3,8 +3,6 @@ import {
   LayoutGrid,
   Monitor,
   AlertTriangle,
-  BarChart3,
-  BookOpen,
   Sun,
   Moon,
   Plus,
@@ -13,9 +11,6 @@ import {
   LogOut,
   UserPlus,
   User,
-  ShieldCheck,
-  Terminal,
-  Server,
   Menu,
   X,
 } from 'lucide-react';
@@ -49,7 +44,7 @@ import { IncidentsView } from '../features/incidents/IncidentsView';
 import { AuthModal } from '../features/auth/AuthModal';
 import { TelemetryCharts } from '../components/charts/TelemetryCharts';
 
-type NavTab = 'overview' | 'monitors' | 'incidents' | 'guide';
+type NavTab = 'overview' | 'monitors' | 'incidents';
 
 export const App: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
@@ -182,7 +177,6 @@ export const App: React.FC = () => {
 
   return (
     <div className="h-screen overflow-hidden flex bg-[#F4F7FB] dark:bg-[#0A0D12] text-slate-900 dark:text-slate-100">
-      {/* Mobile Drawer Backdrop */}
       {isMobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs md:hidden"
@@ -191,7 +185,6 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Left Sidebar Navigation: Fixed viewport height, pinned bottom footer, independent scrollbar for Configured Endpoints */}
       <aside
         aria-label="Sidebar Navigation"
         className={`fixed inset-y-0 left-0 z-50 w-72 md:w-64 h-screen shrink-0 border-r border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-[#0D1117] flex flex-col justify-between overflow-hidden transform transition-transform duration-200 ease-in-out md:static md:translate-x-0 ${
@@ -199,9 +192,7 @@ export const App: React.FC = () => {
         }`}
       >
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          {/* Stationary Top Brand + Primary Navigation */}
           <div className="p-4 pb-3 space-y-6 shrink-0">
-            {/* Brand Lockup */}
             <div className="flex items-center justify-between px-2 pt-1">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-xs">
@@ -285,27 +276,9 @@ export const App: React.FC = () => {
                   </span>
                 )}
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedMonitorId(null);
-                  setActiveTab('guide');
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                  activeTab === 'guide' && !selectedMonitor
-                    ? 'bg-sky-50 dark:bg-neutral-800/90 text-blue-600 dark:text-white font-semibold'
-                    : 'text-slate-600 dark:text-neutral-400 hover:bg-slate-50 dark:hover:bg-neutral-900 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <BookOpen className="w-4 h-4 shrink-0" />
-                <span>Deploy &amp; API Guide</span>
-              </button>
             </nav>
           </div>
 
-          {/* Configured Endpoints List with its own dedicated scrollbar inside the left sidebar */}
           <div className="px-4 pt-3 pb-2 border-t border-slate-200/80 dark:border-neutral-800 flex-1 min-h-0 flex flex-col">
             <div className="flex items-center justify-between px-2 mb-2 shrink-0">
               <span className="text-[11px] font-mono text-slate-400 dark:text-neutral-500">
@@ -367,7 +340,6 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Sidebar Footer: Permanently pinned at bottom-left, never pushed down */}
         <div className="p-4 border-t border-slate-200/80 dark:border-neutral-800 space-y-3 shrink-0 bg-white dark:bg-[#0D1117]">
           <button
             type="button"
@@ -455,9 +427,7 @@ export const App: React.FC = () => {
         </div>
       </aside>
 
-      {/* Right Main Content Area: Fixed viewport height with its own independent scrollbar */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        {/* Top Bar Contract: Mobile Menu + Breadcrumb Trail on left, Theme & Primary Action on right */}
         <header className="h-14 shrink-0 px-3.5 sm:px-6 border-b border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-[#0D1117] flex items-center justify-between gap-2 sm:gap-8">
           <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-neutral-400 min-w-0 truncate">
             <button
@@ -542,7 +512,6 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* Mobile Quick Navigation Strip (visible only on mobile phones < md) */}
         <div className="flex md:hidden shrink-0 items-center gap-1 px-3.5 py-2 bg-white dark:bg-[#0D1117] border-b border-slate-200/80 dark:border-neutral-800 overflow-x-auto">
           {(
             [
@@ -555,7 +524,6 @@ export const App: React.FC = () => {
                     ? `Incidents (${summary.open_incidents})`
                     : 'Incidents',
               },
-              { id: 'guide', label: 'Guide' },
             ] as const
           ).map((tab) => {
             const isActive =
@@ -750,87 +718,13 @@ export const App: React.FC = () => {
                 onRunCheck={(id) => handleRunCheck(id)}
               />
             </div>
-          ) : activeTab === 'incidents' ? (
+          ) : (
             <IncidentsView
               incidents={incidents}
               monitors={monitors}
               onSelectMonitor={(id) => setSelectedMonitorId(id)}
               onRecoverMonitor={(id) => handleRunCheck(id, 'success')}
             />
-          ) : (
-            /* Deploy & Architecture Guide View */
-            <div className="space-y-6">
-              <div className="rounded-xl bg-white dark:bg-[#11161F] border border-slate-200 dark:border-neutral-800 p-6">
-                <div className="flex items-center gap-2.5 mb-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                  <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                    Watcher Backend Verification &amp; Deployment Guide (Netlify + Render)
-                  </h1>
-                </div>
-                <p className="text-sm text-slate-600 dark:text-neutral-400">
-                  Everything is organized into a clean, modular folder structure so you never get
-                  lost searching for files. Below is the complete map of how the project works and
-                  how to connect Netlify and Render.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100 mb-2">
-                      <Server className="w-4 h-4 text-blue-500" />
-                      <span>1. Backend Fixes Applied (FastAPI + SSRF Guard)</span>
-                    </div>
-                    <ul className="space-y-1.5 text-xs text-slate-600 dark:text-neutral-400">
-                      <li>
-                        · <code>app/core/ssrf.py</code>: Blocks private, loopback (127.0.0.1),
-                        link-local, and cloud metadata IPs (169.254.169.254) and validates DNS on
-                        every redirect hop.
-                      </li>
-                      <li>
-                        · <code>app/schemas/monitor.py</code>: Rejects unsafe URLs immediately via
-                        Pydantic <code>@field_validator(&quot;url&quot;)</code>.
-                      </li>
-                      <li>
-                        · <code>app/scheduler/scheduler.py</code>: Normalized naive/aware timestamps
-                        and isolated per-monitor errors so a single failure never stops polling.
-                      </li>
-                      <li>
-                        · <code>tests/test_ssrf.py</code>: 6 automated SSRF &amp; DNS-rebinding unit
-                        tests verified passing.
-                      </li>
-                    </ul>
-                  </div>
-
-                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-[#0A0D12] border border-slate-200 dark:border-neutral-800">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100 mb-2">
-                      <Terminal className="w-4 h-4 text-emerald-500" />
-                      <span>2. Clean Frontend Folder Architecture</span>
-                    </div>
-                    <ul className="space-y-1.5 text-xs text-slate-600 dark:text-neutral-400 font-mono">
-                      <li>· src/api/ — client.ts, auth.ts, monitors.ts, dashboard.ts, incidents.ts</li>
-                      <li>· src/components/charts/ — TelemetryCharts.tsx (Uptime &amp; Latency)</li>
-                      <li>· src/features/monitors/ — MonitorsListView, MonitorDetailView, FormModal</li>
-                      <li>· src/features/incidents/ — IncidentsView &amp; Event Timeline</li>
-                      <li>· src/lib/ — monitoring.ts (pure logic) &amp; monitoring.test.ts</li>
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="mt-6 p-4 rounded-lg bg-sky-50/70 dark:bg-neutral-900/70 border border-sky-200/70 dark:border-neutral-800 text-xs space-y-2.5">
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">
-                    3-Step Live Deployment Guide: Neon (Database) → Render (Backend) → Vercel (Frontend)
-                  </p>
-                  <p className="text-slate-600 dark:text-neutral-300">
-                    1. <strong>Neon PostgreSQL</strong>: Create a project at <code>neon.tech</code>, copy your connection string, and change the prefix from <code>postgresql://</code> to <code>postgresql+psycopg://</code> (keep <code>?sslmode=require</code> at the end).
-                  </p>
-                  <p className="text-slate-600 dark:text-neutral-300">
-                    2. <strong>Render (FastAPI Backend)</strong>: Create a new <strong>Web Service</strong> connected to your GitHub repo. Set Build Command to <code>pip install -r requirements.txt &amp;&amp; alembic upgrade head</code> and Start Command to <code>uvicorn main:app --host 0.0.0.0 --port $PORT</code>. Add environment variables: <code>DATABASE_URL</code> (your Neon string), <code>SECRET_KEY</code> (a long random string), and <code>CORS_ORIGINS_RAW</code> (your Vercel URL, e.g. <code>https://your-app.vercel.app</code>).
-                  </p>
-                  <p className="text-slate-600 dark:text-neutral-300">
-                    3. <strong>Vercel (React + Vite Frontend)</strong>: Import the repo on Vercel (Framework Preset: <strong>Vite</strong>, Build Command: <code>npm run build</code>, Output Directory: <code>dist</code>). Add Environment Variable <code>VITE_API_BASE_URL=https://your-render-service.onrender.com/api/v1</code> and deploy.
-                  </p>
-                </div>
-              </div>
-            </div>
           )}
           </main>
         </div>

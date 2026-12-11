@@ -3,18 +3,22 @@
 venv/
 .env
 .env.*
-
-# Allow example configuration
 !.env.example
+
+# Node & Frontend Build
+node_modules/
+dist/
 
 # Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
 
-# IDE
+# Cache & Temporary Files
+*.log
+.cache/
+
+# IDE & OS
 .vscode/
 .idea/
-
-# OS
 .DS_Store
