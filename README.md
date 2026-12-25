@@ -1,4 +1,4 @@
-# Uptime Watcher
+# Watcher
 
 Full-stack API Monitoring and Incident Management platform built with Python FastAPI, SQLAlchemy 2.0, PostgreSQL, and React + TypeScript (Vite & Tailwind CSS).
 

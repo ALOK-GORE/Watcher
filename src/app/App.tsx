@@ -13,6 +13,7 @@ import {
   User,
   Menu,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import {
   UserRecord,
@@ -64,6 +65,8 @@ export const App: React.FC = () => {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -123,6 +126,37 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadAllData();
   }, [loadAllData]);
+
+  // Page Visibility-aware 30s background polling so hidden tabs never waste DB/API quota
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAllData();
+      }
+    }, 30000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadAllData();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [autoRefresh, loadAllData]);
+
+  const handleManualRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadAllData();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleCreateMonitor = async (payload: MonitorCreatePayload) => {
     const created = await createMonitor(payload);
@@ -199,7 +233,7 @@ export const App: React.FC = () => {
                   W
                 </div>
                 <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-                  Uptime Watcher
+                  Watcher
                 </span>
               </div>
               <button
@@ -489,6 +523,31 @@ export const App: React.FC = () => {
                 </button>
               </>
             )}
+
+            <button
+              type="button"
+              onClick={() => setAutoRefresh((prev) => !prev)}
+              aria-pressed={autoRefresh}
+              title={autoRefresh ? 'Pause 30s auto-refresh' : 'Enable 30s auto-refresh'}
+              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                autoRefresh
+                  ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-neutral-800 text-slate-500 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-neutral-800'
+              }`}
+            >
+              <span>{autoRefresh ? 'Auto 30s' : 'Auto Off'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={refreshing}
+              aria-label="Refresh telemetry now"
+              title="Refresh telemetry"
+              className="p-2 rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
 
             <button
               type="button"

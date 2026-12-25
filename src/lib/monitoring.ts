@@ -235,3 +235,137 @@ export function formatIntervalSeconds(seconds: number): string {
   const hours = Math.round(seconds / 3600);
   return `${hours}h`;
 }
+
+export type TelemetryTimeWindow = '24h' | '7d' | 'all';
+
+/**
+ * Filters check results to those recorded within the selected time window.
+ */
+export function filterChecksByWindow(
+  checks: CheckResultRecord[],
+  windowKey: TelemetryTimeWindow,
+  nowMs: number = Date.now()
+): CheckResultRecord[] {
+  if (windowKey === 'all') return checks;
+  const durationMs = windowKey === '24h' ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
+  const cutoff = nowMs - durationMs;
+  return checks.filter((c) => {
+    const ts = new Date(c.checked_at).getTime();
+    return Number.isFinite(ts) && ts >= cutoff;
+  });
+}
+
+export interface LatencyTrendDeltas {
+  p50: number | null;
+  p75: number | null;
+  p90: number | null;
+  p95: number | null;
+  p99: number | null;
+}
+
+/**
+ * Compares the more recent half of chronological checks against the earlier baseline half
+ * to compute real percentage change deltas for P50-P99 latencies.
+ */
+export function computeLatencyTrends(checks: CheckResultRecord[]): LatencyTrendDeltas {
+  const chronological = [...checks]
+    .filter((c) => typeof c.latency_ms === 'number' && !Number.isNaN(c.latency_ms))
+    .sort((a, b) => new Date(a.checked_at).getTime() - new Date(b.checked_at).getTime());
+
+  if (chronological.length < 4) {
+    return { p50: null, p75: null, p90: null, p95: null, p99: null };
+  }
+
+  const mid = Math.floor(chronological.length / 2);
+  const baseline = computeLatencyPercentiles(
+    chronological.slice(0, mid).map((c) => c.latency_ms as number)
+  );
+  const recent = computeLatencyPercentiles(
+    chronological.slice(mid).map((c) => c.latency_ms as number)
+  );
+
+  const calcDelta = (prev: number | null, curr: number | null): number | null => {
+    if (prev === null || curr === null || prev <= 0) return null;
+    return Math.round(((curr - prev) / prev) * 100);
+  };
+
+  return {
+    p50: calcDelta(baseline.p50, recent.p50),
+    p75: calcDelta(baseline.p75, recent.p75),
+    p90: calcDelta(baseline.p90, recent.p90),
+    p95: calcDelta(baseline.p95, recent.p95),
+    p99: calcDelta(baseline.p99, recent.p99),
+  };
+}
+
+/**
+ * Computes incident duration in milliseconds (using nowMs if still open).
+ */
+export function computeIncidentDurationMs(
+  incident: Pick<IncidentRecord, 'started_at' | 'resolved_at'>,
+  nowMs: number = Date.now()
+): number {
+  const start = new Date(incident.started_at).getTime();
+  const end = incident.resolved_at ? new Date(incident.resolved_at).getTime() : nowMs;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
+  return Math.max(0, end - start);
+}
+
+/**
+ * Computes Mean Time To Recovery (MTTR) in milliseconds across resolved incidents.
+ */
+export function computeMttrMs(
+  incidents: Pick<IncidentRecord, 'status' | 'started_at' | 'resolved_at'>[]
+): number | null {
+  const resolved = incidents.filter((inc) => inc.status === 'resolved' && inc.resolved_at);
+  if (!resolved.length) return null;
+  const totalMs = resolved.reduce((acc, inc) => acc + computeIncidentDurationMs(inc), 0);
+  return Math.round(totalMs / resolved.length);
+}
+
+/**
+ * Formats a millisecond duration into a concise SRE string (e.g. "45s", "14m 20s", "2h 15m").
+ */
+export function formatDurationMs(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const remSeconds = totalSeconds % 60;
+  if (totalMinutes < 60) {
+    return remSeconds > 0 ? `${totalMinutes}m ${remSeconds}s` : `${totalMinutes}m`;
+  }
+  const hours = Math.floor(totalMinutes / 60);
+  const remMinutes = totalMinutes % 60;
+  return remMinutes > 0 ? `${hours}h ${remMinutes}m` : `${hours}h`;
+}
+
+function escapeCsvCell(value: string | number | boolean | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Serializes monitor check telemetry into RFC 4180 CSV text.
+ */
+export function formatChecksToCsv(checks: CheckResultRecord[], monitorName: string): string {
+  const header = ['monitor', 'check_id', 'checked_at', 'is_success', 'status_code', 'latency_ms', 'error_message'];
+  const rows = checks.map((c) =>
+    [
+      monitorName,
+      c.id,
+      c.checked_at,
+      c.is_success,
+      c.status_code,
+      c.latency_ms,
+      c.error_message,
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+  return [header.join(','), ...rows].join('\r\n');
+}
+

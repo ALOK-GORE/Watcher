@@ -11,6 +11,9 @@ import {
   IncidentRecord,
   IncidentEventRecord,
   MonitorRecord,
+  computeIncidentDurationMs,
+  computeMttrMs,
+  formatDurationMs,
 } from '../../lib/monitoring';
 import { fetchIncidentEvents } from '../../api/incidents';
 
@@ -76,6 +79,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
   const activeIncident = filteredIncidents.find((i) => i.id === selectedIncidentId) || null;
   const openCount = incidents.filter((i) => i.status === 'open').length;
   const resolvedCount = incidents.filter((i) => i.status === 'resolved').length;
+  const mttrMs = computeMttrMs(incidents);
 
   const handleResolveCheck = async (monitorId: number) => {
     setRecoveringId(monitorId);
@@ -91,9 +95,17 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       {/* Header & Filter Bar */}
       <div className="rounded-xl bg-white dark:bg-[#11161F] border border-slate-200 dark:border-neutral-800 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Incidents &amp; Timeline
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Incidents &amp; Timeline
+            </h1>
+            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-neutral-400">
+              · MTTR:{' '}
+              <strong className="text-slate-900 dark:text-slate-100 font-semibold">
+                {mttrMs !== null ? formatDurationMs(mttrMs) : '—'}
+              </strong>
+            </span>
+          </div>
           <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
             Incidents open automatically after 2 consecutive check failures and resolve upon recovery.
           </p>
@@ -153,8 +165,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                       : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
                       {isOpen ? (
                         <Flame className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
                       ) : (
@@ -205,10 +217,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-100 dark:border-neutral-800/80 text-xs font-mono text-slate-500 dark:text-neutral-400">
                     <span>Started: {new Date(inc.started_at).toLocaleString()}</span>
-                    <span>
+                    <span className="tabular-nums">
                       {inc.resolved_at
-                        ? `Resolved: ${new Date(inc.resolved_at).toLocaleString()}`
-                        : 'Ongoing incident'}
+                        ? `Duration: ${formatDurationMs(computeIncidentDurationMs(inc))}`
+                        : `Ongoing (${formatDurationMs(computeIncidentDurationMs(inc))})`}
                     </span>
                   </div>
                 </div>

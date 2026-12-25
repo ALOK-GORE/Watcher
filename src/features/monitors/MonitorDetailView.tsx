@@ -12,13 +12,18 @@ import {
   AlertTriangle,
   Flame,
   Send,
+  Download,
 } from 'lucide-react';
 import {
   MonitorRecord,
   CheckResultRecord,
   IncidentRecord,
+  TelemetryTimeWindow,
   computeLatencyPercentiles,
+  computeLatencyTrends,
   computeUptimePercentage,
+  filterChecksByWindow,
+  formatChecksToCsv,
   formatIntervalSeconds,
 } from '../../lib/monitoring';
 import { TelemetryCharts } from '../../components/charts/TelemetryCharts';
@@ -44,17 +49,20 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
 }) => {
   const [checking, setChecking] = useState(false);
   const [selectedRegion, setSelectedRegion] = useState('All regions');
-  const [selectedWindow, setSelectedWindow] = useState('Last 24 Hours');
+  const [selectedWindow, setSelectedWindow] = useState<TelemetryTimeWindow>('24h');
 
-  const uptimePct = computeUptimePercentage(checks);
-  const failsCount = checks.filter((c) => !c.is_success).length;
-  const degradedCount = checks.filter(
+  const filteredChecks = filterChecksByWindow(checks, selectedWindow);
+
+  const uptimePct = computeUptimePercentage(filteredChecks);
+  const failsCount = filteredChecks.filter((c) => !c.is_success).length;
+  const degradedCount = filteredChecks.filter(
     (c) => c.is_success && (c.latency_ms ?? 0) > 650
   ).length;
-  const latencies = checks
+  const latencies = filteredChecks
     .map((c) => c.latency_ms)
     .filter((v): v is number => typeof v === 'number');
   const percentiles = computeLatencyPercentiles(latencies);
+  const trends = computeLatencyTrends(filteredChecks);
 
   const monitorIncidents = incidents.filter((inc) => inc.monitor_id === monitor.id);
 
@@ -65,6 +73,20 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
     } finally {
       setChecking(false);
     }
+  };
+
+  const handleExportCsv = () => {
+    const csv = formatChecksToCsv(filteredChecks, monitor.name);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const slug = monitor.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'monitor';
+    link.href = url;
+    link.download = `${slug}-telemetry-${selectedWindow}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const timelineRows: Array<{
@@ -101,7 +123,7 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
   }
 
   let okProbesIncluded = 0;
-  for (const c of checks) {
+  for (const c of filteredChecks) {
     if (!c.is_success) {
       timelineRows.push({
         id: `chk-fail-${c.id}`,
@@ -189,11 +211,12 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
           <select
             aria-label="Time window filter"
             value={selectedWindow}
-            onChange={(e) => setSelectedWindow(e.target.value)}
+            onChange={(e) => setSelectedWindow(e.target.value as TelemetryTimeWindow)}
             className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200"
           >
-            <option value="Last 24 Hours">Last 24 Hours</option>
-            <option value="Last Week">Last Week</option>
+            <option value="24h">Last 24 Hours</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="all">All History</option>
           </select>
 
           <button
@@ -213,6 +236,17 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             Simulate 503 Fail
+          </button>
+
+          <button
+            type="button"
+            disabled={filteredChecks.length === 0}
+            onClick={handleExportCsv}
+            aria-label={`Export ${monitor.name} checks as CSV`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
           </button>
 
           <button
@@ -276,7 +310,7 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
           <div>
             <p className="text-xs font-mono text-slate-500 dark:text-neutral-400">Total Pings</p>
             <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1.5">
-              {checks.length.toLocaleString()}
+              {filteredChecks.length.toLocaleString()}
             </p>
           </div>
           <div className="w-10 h-10 rounded-lg border border-slate-200 dark:border-neutral-800 flex items-center justify-center text-slate-500 dark:text-neutral-400">
@@ -287,32 +321,47 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
 
       <div className="grid grid-cols-2 sm:grid-cols-5 border-b border-slate-200 dark:border-neutral-800 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-neutral-800 bg-slate-50/50 dark:bg-[#0A0D12]">
         {[
-          { label: 'P50', value: percentiles.p50, delta: '-4%' },
-          { label: 'P75', value: percentiles.p75, delta: '0%' },
-          { label: 'P90', value: percentiles.p90, delta: '-12%' },
-          { label: 'P95', value: percentiles.p95, delta: '-8%' },
-          { label: 'P99', value: percentiles.p99, delta: '+6%' },
-        ].map((item) => (
-          <div key={item.label} className="p-4 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono text-slate-500 dark:text-neutral-400">
-                {item.label}
-              </span>
-              <span className="text-[11px] font-mono text-slate-400 dark:text-neutral-500">
-                {item.delta}
-              </span>
+          { label: 'P50', value: percentiles.p50, delta: trends.p50 },
+          { label: 'P75', value: percentiles.p75, delta: trends.p75 },
+          { label: 'P90', value: percentiles.p90, delta: trends.p90 },
+          { label: 'P95', value: percentiles.p95, delta: trends.p95 },
+          { label: 'P99', value: percentiles.p99, delta: trends.p99 },
+        ].map((item) => {
+          const deltaLabel =
+            item.delta === null
+              ? '—'
+              : item.delta > 0
+              ? `+${item.delta}%`
+              : `${item.delta}%`;
+          const deltaColor =
+            item.delta === null || item.delta === 0
+              ? 'text-slate-400 dark:text-neutral-500'
+              : item.delta < 0
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-rose-600 dark:text-rose-400';
+
+          return (
+            <div key={item.label} className="p-4 flex flex-col justify-between">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono text-slate-500 dark:text-neutral-400">
+                  {item.label}
+                </span>
+                <span className={`text-[11px] font-mono tabular-nums ${deltaColor}`}>
+                  {deltaLabel}
+                </span>
+              </div>
+              <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-2">
+                {item.value !== null ? Math.round(item.value).toLocaleString() : '—'}
+                <span className="text-xs font-normal text-slate-400 dark:text-neutral-500 ml-1">
+                  ms
+                </span>
+              </p>
             </div>
-            <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-2">
-              {item.value !== null ? Math.round(item.value).toLocaleString() : '—'}
-              <span className="text-xs font-normal text-slate-400 dark:text-neutral-500 ml-1">
-                ms
-              </span>
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <TelemetryCharts checks={checks} monitorName={monitor.name} />
+      <TelemetryCharts checks={filteredChecks} monitorName={monitor.name} />
 
       <div className="p-6">
         <div className="mb-4">
