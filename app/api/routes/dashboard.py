@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import math
 from fastapi import APIRouter, Depends
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
@@ -23,7 +24,8 @@ def dashboard_summary(db: Session = Depends(get_db), user=Depends(get_current_us
     latencies = sorted([c.latency_ms for c in checks if c.latency_ms is not None])
     def percentile(p):
         if not latencies: return None
-        return round(latencies[min(len(latencies)-1, int((len(latencies)-1)*p))], 2)
+        idx = min(len(latencies) - 1, max(0, math.ceil(p * len(latencies)) - 1))
+        return round(latencies[idx], 2)
     return {"total_monitors": total, "active_monitors": active, "open_incidents": open_incidents,
             "checks_last_24h": len(checks), "successful_checks_last_24h": successful,
             "failed_checks_last_24h": len(checks) - successful, "uptime_percentage_24h": uptime,

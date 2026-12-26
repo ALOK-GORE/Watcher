@@ -18,16 +18,6 @@ export interface MonitorUpdatePayload {
   is_active?: boolean;
 }
 
-export interface ManualCheckResponse {
-  message: string;
-  result_id: number;
-  is_success: boolean;
-  status_code?: number | null;
-  latency_ms?: number | null;
-  error_message?: string | null;
-  checked_at?: string;
-}
-
 export async function fetchMonitors(): Promise<MonitorRecord[]> {
   return apiRequest<MonitorRecord[]>('/monitors');
 }
@@ -59,13 +49,9 @@ export async function deleteMonitor(monitorId: number): Promise<void> {
   });
 }
 
-export async function triggerMonitorCheck(
-  monitorId: number,
-  simulate?: 'success' | 'failure'
-): Promise<ManualCheckResponse> {
-  return apiRequest<ManualCheckResponse>(`/monitors/${monitorId}/check`, {
+export async function triggerMonitorCheck(monitorId: number): Promise<CheckResultRecord> {
+  return apiRequest<CheckResultRecord>(`/monitors/${monitorId}/check`, {
     method: 'POST',
-    body: simulate ? JSON.stringify({ simulate }) : undefined,
   });
 }
 

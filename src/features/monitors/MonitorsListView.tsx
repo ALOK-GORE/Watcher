@@ -50,6 +50,8 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | MonitorHealthState>('all');
   const [checkingMonitorId, setCheckingMonitorId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const openIncidentMonitorIds = new Set(
     incidents.filter((inc) => inc.status === 'open').map((inc) => inc.monitor_id)
@@ -59,7 +61,7 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
     const history = checksByMonitor[m.id] || [];
     const hasOpenInc = openIncidentMonitorIds.has(m.id);
     const health = classifyMonitorHealth(m, history, hasOpenInc);
-    const uptime24h = computeUptimePercentage(history) ?? 100.0;
+    const uptime24h = computeUptimePercentage(history);
     const latestLatency = history[0]?.latency_ms ?? null;
     const isHttps = m.url.toLowerCase().startsWith('https://');
     return {
@@ -78,13 +80,26 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
   ).length;
   const pausedCount = enrichedMonitors.filter((x) => x.health === 'paused').length;
 
+  const monitorsWithChecks = enrichedMonitors.filter(
+    (item): item is typeof item & { uptime24h: number } => item.uptime24h !== null
+  );
   const avgUptime =
-    enrichedMonitors.length > 0
-      ? (
-          enrichedMonitors.reduce((acc, item) => acc + item.uptime24h, 0) /
-          enrichedMonitors.length
-        ).toFixed(1)
-      : '100.0';
+    monitorsWithChecks.length > 0
+      ? `${(
+          monitorsWithChecks.reduce((acc, item) => acc + item.uptime24h, 0) /
+          monitorsWithChecks.length
+        ).toFixed(1)}%`
+      : '—';
+
+  const handleConfirmDelete = async (monitorId: number) => {
+    setDeletingId(monitorId);
+    try {
+      await onDeleteMonitor(monitorId);
+    } finally {
+      setDeletingId(null);
+      setConfirmDeleteId(null);
+    }
+  };
 
   const filtered = enrichedMonitors.filter((item) => {
     const matchesSearch =
@@ -132,7 +147,7 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
             Average Uptime
           </p>
           <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1.5 sm:mt-2">
-            {avgUptime}%
+            {avgUptime}
           </p>
           <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 dark:text-neutral-400 mt-2">
             <Gauge className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -268,7 +283,7 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
                       {monitor.name}
                     </button>
                     <span className="inline-flex items-center gap-1 text-[11px] font-mono text-sky-700 dark:text-sky-400">
-                      <Lock className="w-3 h-3" />
+                      {isHttps && <Lock className="w-3 h-3" />}
                       {isHttps ? 'HTTPS' : 'HTTP'}
                     </span>
                   </div>
@@ -283,7 +298,7 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
                 <div className="grid grid-cols-4 gap-2 sm:flex sm:items-center sm:gap-6">
                   <div className="text-left sm:text-right">
                     <p className="text-xs sm:text-sm font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {uptime24h.toFixed(1)}%
+                      {uptime24h !== null ? `${uptime24h.toFixed(1)}%` : '—'}
                     </p>
                     <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-neutral-400">
                       24h uptime
@@ -378,14 +393,36 @@ export const MonitorsListView: React.FC<MonitorsListViewProps> = ({
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => onDeleteMonitor(monitor.id)}
-                      aria-label={`Delete ${monitor.name}`}
-                      className="p-1.5 rounded-lg border border-slate-200 dark:border-neutral-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {confirmDeleteId === monitor.id ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={deletingId === monitor.id}
+                          onClick={() => handleConfirmDelete(monitor.id)}
+                          aria-label={`Confirm delete ${monitor.name}`}
+                          className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {deletingId === monitor.id ? '...' : 'Delete'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === monitor.id}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(monitor.id)}
+                        aria-label={`Delete ${monitor.name}`}
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-neutral-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

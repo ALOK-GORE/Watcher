@@ -173,7 +173,7 @@ export function computeLatencyPercentiles(latencies: number[]): LatencyPercentil
   }
 
   const pick = (p: number): number => {
-    const index = Math.min(valid.length - 1, Math.floor((valid.length - 1) * p));
+    const index = Math.min(valid.length - 1, Math.max(0, Math.ceil(p * valid.length) - 1));
     return Math.round(valid[index] * 100) / 100;
   };
 

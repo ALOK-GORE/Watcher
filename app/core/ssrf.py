@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -119,20 +120,33 @@ def resolve_and_validate_url(url: str) -> list[str]:
     return resolved_ips
 
 
-def safe_http_get(url: str, timeout_seconds: int = 10, max_redirects: int = 5) -> httpx.Response:
+@dataclass
+class SafeHttpResponse:
+    """Lightweight HTTP response metadata without buffering the response body."""
+    status_code: int
+    headers: dict[str, str]
+    url: str
+
+
+def safe_http_get(url: str, timeout_seconds: int = 10, max_redirects: int = 5) -> SafeHttpResponse:
     """Execute an HTTP GET request while validating DNS and every redirect hop against SSRF."""
     current_url = url
     with httpx.Client(timeout=timeout_seconds, follow_redirects=False) as client:
         for _ in range(max_redirects + 1):
             resolve_and_validate_url(current_url)
-            response = client.get(
+            with client.stream(
+                "GET",
                 current_url,
-                headers={"User-Agent": "Watcher-Monitor/1.0 (+https://watcher.status)"},
-            )
-            if response.is_redirect and "location" in response.headers:
-                next_location = response.headers["location"]
-                current_url = urljoin(current_url, next_location)
-                continue
-            return response
+                headers={"User-Agent": "Watcher/1.0"},
+            ) as response:
+                if response.is_redirect and "location" in response.headers:
+                    next_location = response.headers["location"]
+                    current_url = urljoin(current_url, next_location)
+                    continue
+                return SafeHttpResponse(
+                    status_code=response.status_code,
+                    headers=dict(response.headers),
+                    url=str(response.url),
+                )
 
     raise SSRFError(f"Exceeded maximum redirects ({max_redirects}).")

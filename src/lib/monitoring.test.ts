@@ -49,9 +49,10 @@ test('computeLatencyPercentiles calculates P50, P75, P90, P95, P99 accurately', 
   const sample = [110, 150, 180, 210, 240, 274, 310, 397, 447, 1062];
   const p = computeLatencyPercentiles(sample);
   assert.equal(p.p50, 240);
-  assert.equal(p.p75, 310);
+  assert.equal(p.p75, 397);
   assert.equal(p.p90, 447);
-  assert.equal(p.p99, 447);
+  assert.equal(p.p95, 1062);
+  assert.equal(p.p99, 1062);
 });
 
 test('computeUptimePercentage returns null for empty checks and accurate 2-decimal percentage', () => {

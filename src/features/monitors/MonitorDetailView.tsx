@@ -33,7 +33,7 @@ interface MonitorDetailViewProps {
   checks: CheckResultRecord[];
   incidents: IncidentRecord[];
   onBack: () => void;
-  onRunCheck: (monitorId: number, simulate?: 'success' | 'failure') => Promise<void>;
+  onRunCheck: (monitorId: number) => Promise<void>;
   onEdit: (monitor: MonitorRecord) => void;
   onDelete: (monitorId: number) => Promise<void>;
 }
@@ -48,7 +48,8 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
   onDelete,
 }) => {
   const [checking, setChecking] = useState(false);
-  const [selectedRegion, setSelectedRegion] = useState('All regions');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [selectedWindow, setSelectedWindow] = useState<TelemetryTimeWindow>('24h');
 
   const filteredChecks = filterChecksByWindow(checks, selectedWindow);
@@ -66,12 +67,22 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
 
   const monitorIncidents = incidents.filter((inc) => inc.monitor_id === monitor.id);
 
-  const handleTriggerCheck = async (simulate?: 'success' | 'failure') => {
+  const handleTriggerCheck = async () => {
     setChecking(true);
     try {
-      await onRunCheck(monitor.id, simulate);
+      await onRunCheck(monitor.id);
     } finally {
       setChecking(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await onDelete(monitor.id);
+    } finally {
+      setDeleting(false);
+      setConfirmingDelete(false);
     }
   };
 
@@ -113,10 +124,7 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
         id: `inc-res-${inc.id}`,
         type: 'monitor_recovered',
         label: 'Endpoint Recovered',
-        tokens: [
-          { k: 'region', v: 'ams' },
-          { k: 'state', v: 'resolved' },
-        ],
+        tokens: [{ k: 'state', v: 'resolved' }],
         timestamp: inc.resolved_at,
       });
     }
@@ -125,15 +133,18 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
   let okProbesIncluded = 0;
   for (const c of filteredChecks) {
     if (!c.is_success) {
+      const tokens = [
+        { k: 'status', v: String(c.status_code ?? 'ERR') },
+        { k: 'latency', v: c.latency_ms !== null ? `${Math.round(c.latency_ms).toLocaleString()}ms` : '—' },
+      ];
+      if (c.error_message) {
+        tokens.push({ k: 'error', v: c.error_message });
+      }
       timelineRows.push({
         id: `chk-fail-${c.id}`,
         type: 'monitor_failed',
         label: 'Endpoint Failed',
-        tokens: [
-          { k: 'region', v: 'ams' },
-          { k: 'status', v: String(c.status_code ?? 'ERR') },
-          { k: 'latency', v: `${Math.round(c.latency_ms ?? 0).toLocaleString()}ms` },
-        ],
+        tokens,
         timestamp: c.checked_at,
       });
     } else if ((c.latency_ms ?? 0) > 650) {
@@ -142,9 +153,8 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
         type: 'monitor_degraded',
         label: 'Endpoint Degraded',
         tokens: [
-          { k: 'region', v: 'ams' },
-          { k: 'status', v: String(c.status_code ?? 200) },
-          { k: 'latency', v: `${Math.round(c.latency_ms ?? 0).toLocaleString()}ms` },
+          { k: 'status', v: String(c.status_code ?? 'OK') },
+          { k: 'latency', v: c.latency_ms !== null ? `${Math.round(c.latency_ms).toLocaleString()}ms` : '—' },
         ],
         timestamp: c.checked_at,
       });
@@ -155,9 +165,8 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
         type: 'check_ok',
         label: 'HTTP Probe Verified',
         tokens: [
-          { k: 'region', v: 'global' },
-          { k: 'status', v: String(c.status_code ?? 200) },
-          { k: 'latency', v: `${Math.round(c.latency_ms ?? 0).toLocaleString()}ms` },
+          { k: 'status', v: String(c.status_code ?? 'OK') },
+          { k: 'latency', v: c.latency_ms !== null ? `${Math.round(c.latency_ms).toLocaleString()}ms` : '—' },
         ],
         timestamp: c.checked_at,
       });
@@ -170,7 +179,7 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
 
   return (
     <div className="border border-slate-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-white dark:bg-[#0D1117] shadow-xs">
-      {/* Header Bar with Endpoint Title, URL, Region/Time selectors, and Check controls */}
+      {/* Header Bar with Endpoint Title, URL, Time window selector, and Check controls */}
       <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-neutral-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="min-w-0">
           <button
@@ -197,18 +206,6 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <select
-            aria-label="Region filter"
-            value={selectedRegion}
-            onChange={(e) => setSelectedRegion(e.target.value)}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-200"
-          >
-            <option value="All regions">All regions</option>
-            <option value="ams (Amsterdam)">ams (Amsterdam)</option>
-            <option value="iad (US East)">iad (US East)</option>
-            <option value="sin (Singapore)">sin (Singapore)</option>
-          </select>
-
-          <select
             aria-label="Time window filter"
             value={selectedWindow}
             onChange={(e) => setSelectedWindow(e.target.value as TelemetryTimeWindow)}
@@ -222,20 +219,11 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
           <button
             type="button"
             disabled={checking}
-            onClick={() => handleTriggerCheck()}
+            onClick={handleTriggerCheck}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Play className="w-3.5 h-3.5" />
             {checking ? 'Running Check...' : 'Run Check Now'}
-          </button>
-
-          <button
-            type="button"
-            disabled={checking}
-            onClick={() => handleTriggerCheck('failure')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            Simulate 503 Fail
           </button>
 
           <button
@@ -258,14 +246,35 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
             Edit
           </button>
 
-          <button
-            type="button"
-            onClick={() => onDelete(monitor.id)}
-            aria-label={`Delete ${monitor.name}`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-neutral-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          {confirmingDelete ? (
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-500 text-white transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmingDelete(false)}
+                className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              aria-label={`Delete ${monitor.name}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-neutral-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -274,7 +283,7 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
           <div>
             <p className="text-xs font-mono text-slate-500 dark:text-neutral-400">Uptime</p>
             <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1.5">
-              {uptimePct !== null ? `${uptimePct.toFixed(2)}%` : '100.00%'}
+              {uptimePct !== null ? `${uptimePct.toFixed(2)}%` : '—'}
             </p>
           </div>
           <div className="w-10 h-10 rounded-lg border border-slate-200 dark:border-neutral-800 flex items-center justify-center text-slate-500 dark:text-neutral-400">
@@ -376,7 +385,7 @@ export const MonitorDetailView: React.FC<MonitorDetailViewProps> = ({
             <thead>
               <tr className="border-b border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#0A0D12] text-xs font-mono text-slate-500 dark:text-neutral-400">
                 <th className="py-3 px-4 font-medium">Action</th>
-                <th className="py-3 px-4 font-medium">Informations</th>
+                <th className="py-3 px-4 font-medium">Details</th>
                 <th className="py-3 px-4 font-medium text-right">Date</th>
               </tr>
             </thead>

@@ -69,10 +69,9 @@ def list_monitor_checks(
     )
     return list(db.scalars(query))
 
-@router.post("/{monitor_id}/check", status_code=status.HTTP_200_OK)
+@router.post("/{monitor_id}/check", response_model=CheckResultRead, status_code=status.HTTP_200_OK)
 def check_now(monitor_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     monitor = db.scalar(select(Monitor).where(Monitor.id == monitor_id, Monitor.user_id == user.id))
     if not monitor:
         raise HTTPException(status_code=404, detail="Monitor not found")
-    result = run_monitor_check(db, monitor)
-    return {"message": "Check completed", "result_id": result.id, "is_success": result.is_success}
+    return run_monitor_check(db, monitor)

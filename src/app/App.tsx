@@ -78,15 +78,29 @@ export const App: React.FC = () => {
   const loadAllData = useCallback(async () => {
     try {
       const token = getStoredToken();
-      if (token) {
-        try {
-          const me = await fetchCurrentUser();
-          setUser(me);
-        } catch {
-          setUser(null);
-        }
-      } else {
+      if (!token) {
         setUser(null);
+        setMonitors([]);
+        setSummary(null);
+        setIncidents([]);
+        setChecksByMonitor({});
+        setSelectedMonitorId(null);
+        return;
+      }
+
+      let me: UserRecord;
+      try {
+        me = await fetchCurrentUser();
+        setUser(me);
+      } catch {
+        logoutUser();
+        setUser(null);
+        setMonitors([]);
+        setSummary(null);
+        setIncidents([]);
+        setChecksByMonitor({});
+        setSelectedMonitorId(null);
+        return;
       }
 
       const [monitorList, dashSummary, incidentList] = await Promise.all([
@@ -119,17 +133,21 @@ export const App: React.FC = () => {
   const handleLogout = useCallback(() => {
     logoutUser();
     setUser(null);
-    loadAllData();
+    setMonitors([]);
+    setSummary(null);
+    setIncidents([]);
+    setChecksByMonitor({});
+    setSelectedMonitorId(null);
     showToast('Signed out of account');
-  }, [loadAllData]);
+  }, []);
 
   useEffect(() => {
     loadAllData();
   }, [loadAllData]);
 
-  // Page Visibility-aware 30s background polling so hidden tabs never waste DB/API quota
+  // Page Visibility-aware 30s background polling when signed in so hidden tabs never waste DB/API quota
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || !user) return;
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadAllData();
@@ -147,9 +165,10 @@ export const App: React.FC = () => {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [autoRefresh, loadAllData]);
+  }, [autoRefresh, user, loadAllData]);
 
   const handleManualRefresh = async () => {
+    if (!user) return;
     setRefreshing(true);
     try {
       await loadAllData();
@@ -186,12 +205,12 @@ export const App: React.FC = () => {
     showToast(`Deleted endpoint "${target?.name || monitorId}"`);
   };
 
-  const handleRunCheck = async (monitorId: number, simulate?: 'success' | 'failure') => {
-    const res = await triggerMonitorCheck(monitorId, simulate);
+  const handleRunCheck = async (monitorId: number) => {
+    const res = await triggerMonitorCheck(monitorId);
     await loadAllData();
     showToast(
       res.is_success
-        ? `Check passed (HTTP ${res.status_code ?? 200} in ${Math.round(res.latency_ms ?? 0)}ms)`
+        ? `Check passed (HTTP ${res.status_code ?? 'OK'} in ${Math.round(res.latency_ms ?? 0)}ms)`
         : `Check failed (${res.error_message || 'HTTP Error'})`
     );
   };
@@ -321,8 +340,13 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setEditingMonitor(null);
-                  setIsMonitorModalOpen(true);
+                  if (!user) {
+                    setAuthModalMode('login');
+                    setIsAuthModalOpen(true);
+                  } else {
+                    setEditingMonitor(null);
+                    setIsMonitorModalOpen(true);
+                  }
                   setIsMobileMenuOpen(false);
                 }}
                 aria-label="Quick add endpoint"
@@ -386,7 +410,7 @@ export const App: React.FC = () => {
               ) : (
                 <Sun className="w-3.5 h-3.5 text-amber-500" />
               )}
-              <span>{theme === 'dark' ? 'Dark Telemetry Theme' : 'Light Assure Theme'}</span>
+              <span>{theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
             </span>
             <span className="text-[11px] font-mono text-slate-400">Switch</span>
           </button>
@@ -524,30 +548,34 @@ export const App: React.FC = () => {
               </>
             )}
 
-            <button
-              type="button"
-              onClick={() => setAutoRefresh((prev) => !prev)}
-              aria-pressed={autoRefresh}
-              title={autoRefresh ? 'Pause 30s auto-refresh' : 'Enable 30s auto-refresh'}
-              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                autoRefresh
-                  ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
-                  : 'border-slate-200 dark:border-neutral-800 text-slate-500 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-neutral-800'
-              }`}
-            >
-              <span>{autoRefresh ? 'Auto 30s' : 'Auto Off'}</span>
-            </button>
+            {user && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAutoRefresh((prev) => !prev)}
+                  aria-pressed={autoRefresh}
+                  title={autoRefresh ? 'Pause 30s auto-refresh' : 'Enable 30s auto-refresh'}
+                  className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-mono rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    autoRefresh
+                      ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-neutral-800 text-slate-500 dark:text-neutral-400 hover:bg-slate-100 dark:hover:bg-neutral-800'
+                  }`}
+                >
+                  <span>{autoRefresh ? 'Auto 30s' : 'Auto Off'}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handleManualRefresh}
-              disabled={refreshing}
-              aria-label="Refresh telemetry now"
-              title="Refresh telemetry"
-              className="p-2 rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            </button>
+                <button
+                  type="button"
+                  onClick={handleManualRefresh}
+                  disabled={refreshing}
+                  aria-label="Refresh telemetry now"
+                  title="Refresh telemetry"
+                  className="p-2 rounded-lg border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                >
+                  <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -561,6 +589,11 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                if (!user) {
+                  setAuthModalMode('login');
+                  setIsAuthModalOpen(true);
+                  return;
+                }
                 setEditingMonitor(null);
                 setIsMonitorModalOpen(true);
               }}
@@ -640,6 +673,42 @@ export const App: React.FC = () => {
                 ))}
               </div>
             </div>
+          ) : !user ? (
+            <div className="max-w-lg mx-auto my-12 rounded-xl bg-white dark:bg-[#11161F] border border-slate-200 dark:border-neutral-800 p-8 text-center shadow-xs">
+              <div className="w-12 h-12 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-4">
+                <User className="w-6 h-6" />
+              </div>
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                Sign in to Watcher
+              </h1>
+              <p className="text-sm text-slate-600 dark:text-neutral-400 mt-2">
+                Log in or create an account to configure endpoints, run live HTTP checks, and review incident history.
+              </p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-6">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('login');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('register');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Register
+                </button>
+              </div>
+            </div>
           ) : selectedMonitor ? (
             <MonitorDetailView
               monitor={selectedMonitor}
@@ -704,7 +773,7 @@ export const App: React.FC = () => {
                       {summary?.uptime_percentage_24h !== null &&
                       summary?.uptime_percentage_24h !== undefined
                         ? `${summary.uptime_percentage_24h.toFixed(2)}%`
-                        : '100.00%'}
+                        : '—'}
                     </p>
                   </div>
                   <div className="p-5">
@@ -782,7 +851,7 @@ export const App: React.FC = () => {
               incidents={incidents}
               monitors={monitors}
               onSelectMonitor={(id) => setSelectedMonitorId(id)}
-              onRecoverMonitor={(id) => handleRunCheck(id, 'success')}
+              onRecoverMonitor={(id) => handleRunCheck(id)}
             />
           )}
           </main>

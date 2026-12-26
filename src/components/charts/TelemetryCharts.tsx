@@ -37,28 +37,30 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
     }
   };
 
-  // Build smooth SVG path for latency curves
+  // Build honest SVG path from actual non-null numeric latency_ms samples
+  const latencySamples = ordered.filter(
+    (c): c is CheckResultRecord & { latency_ms: number } =>
+      typeof c.latency_ms === 'number' && Number.isFinite(c.latency_ms)
+  );
   const width = 520;
   const height = 165;
   const padX = 12;
   const padY = 16;
   const maxLatency = Math.max(
-    600,
-    ...ordered.map((c) => (typeof c.latency_ms === 'number' ? c.latency_ms : 200))
+    100,
+    ...latencySamples.map((c) => c.latency_ms)
   );
 
-  const buildPath = (factor: number, offset: number = 0): string => {
-    if (ordered.length === 0) return '';
-    if (ordered.length === 1) {
-      const val = (ordered[0].latency_ms || 150) * factor + offset;
-      const y = height - padY - Math.min(1, val / maxLatency) * (height - padY * 2);
+  const buildTotalLatencyPath = (): string => {
+    if (latencySamples.length === 0) return '';
+    if (latencySamples.length === 1) {
+      const y = height - padY - Math.min(1, Math.max(0, latencySamples[0].latency_ms / maxLatency)) * (height - padY * 2);
       return `M ${padX} ${y} L ${width - padX} ${y}`;
     }
 
-    const pts = ordered.map((c, i) => {
-      const x = padX + (i / (ordered.length - 1)) * (width - padX * 2);
-      const raw = (c.latency_ms ?? 150) * factor + offset;
-      const normalized = Math.min(1, Math.max(0.04, raw / maxLatency));
+    const pts = latencySamples.map((c, i) => {
+      const x = padX + (i / (latencySamples.length - 1)) * (width - padX * 2);
+      const normalized = Math.min(1, Math.max(0, c.latency_ms / maxLatency));
       const y = height - padY - normalized * (height - padY * 2);
       return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
     });
@@ -126,7 +128,7 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
                     onClick={() => setHoveredIndex(idx)}
                     aria-label={`Check at ${formatDateTime(c.checked_at)}: ${
                       c.is_success ? 'Operational' : 'Failed'
-                    } (${c.latency_ms ?? 0}ms)`}
+                    } (${c.latency_ms !== null ? `${Math.round(c.latency_ms)}ms` : '—'})`}
                     className={`flex-1 h-full rounded-xs transition-opacity cursor-pointer ${barColor} ${
                       hoveredIndex === idx ? 'ring-2 ring-blue-500 opacity-100' : 'opacity-90'
                     }`}
@@ -145,9 +147,9 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
               {hoveredCheck && (
                 <span className="text-slate-700 dark:text-neutral-300">
                   {hoveredCheck.is_success
-                    ? 'HTTP ' + (hoveredCheck.status_code ?? 200)
-                    : 'ERR ' + (hoveredCheck.status_code ?? 503)}{' '}
-                  · {Math.round(hoveredCheck.latency_ms ?? 0)}ms ·{' '}
+                    ? 'HTTP ' + (hoveredCheck.status_code ?? 'OK')
+                    : 'ERR ' + (hoveredCheck.status_code ?? 'Error')}{' '}
+                  · {hoveredCheck.latency_ms !== null ? `${Math.round(hoveredCheck.latency_ms)}ms` : '—'} ·{' '}
                   {formatShortTime(hoveredCheck.checked_at)}
                 </span>
               )}
@@ -157,36 +159,24 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
         )}
       </div>
 
-      {/* Right Column: Multi-layer Latency Curve Chart */}
+      {/* Right Column: Total Latency Curve Chart */}
       <div className="p-4 sm:p-6 flex flex-col justify-between">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Latency</h3>
             <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
-              Avg latency breakdown across checks
+              Measured total response time across checks
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-600 dark:text-neutral-400">
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800">
-              <span className="w-2 h-2 rounded-xs bg-emerald-400" />
-              DNS
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800">
-              <span className="w-2 h-2 rounded-xs bg-rose-500" />
-              Connect
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800">
-              <span className="w-2 h-2 rounded-xs bg-amber-400" />
-              TTFB
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800">
               <span className="w-2 h-2 rounded-xs bg-violet-500" />
-              Total
+              Total Latency
             </span>
           </div>
         </div>
 
-        {ordered.length === 0 ? (
+        {latencySamples.length === 0 ? (
           <div className="h-36 flex items-center justify-center text-xs text-slate-400 dark:text-neutral-500 font-mono">
             No latency samples available.
           </div>
@@ -197,7 +187,7 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
                 viewBox={`0 0 ${width} ${height}`}
                 className="w-full h-full overflow-visible"
                 role="img"
-                aria-label="Monitor latency trend chart"
+                aria-label="Monitor total latency trend chart"
               >
                 {/* Horizontal grid guidelines */}
                 {[0.2, 0.5, 0.8].map((ratio, idx) => (
@@ -214,33 +204,9 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
                   />
                 ))}
 
-                {/* DNS Curve (emerald) */}
+                {/* Total Latency Curve */}
                 <path
-                  d={buildPath(0.18, 12)}
-                  fill="none"
-                  stroke="#10B981"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                {/* Connect Curve (crimson/rose) */}
-                <path
-                  d={buildPath(0.34, 24)}
-                  fill="none"
-                  stroke="#F43F5E"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                {/* TTFB Curve (amber) */}
-                <path
-                  d={buildPath(0.68, 18)}
-                  fill="none"
-                  stroke="#F59E0B"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                {/* Total Latency Curve (violet) */}
-                <path
-                  d={buildPath(1.0, 0)}
+                  d={buildTotalLatencyPath()}
                   fill="none"
                   stroke="#8B5CF6"
                   strokeWidth="2.4"
@@ -251,16 +217,16 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ checks }) => {
               <div className="flex flex-col justify-between h-full pl-2 text-[11px] font-mono text-slate-400 dark:text-neutral-500 select-none shrink-0">
                 <span>{Math.round(maxLatency).toLocaleString()}</span>
                 <span>{Math.round(maxLatency * 0.5).toLocaleString()}</span>
-                <span>100</span>
+                <span>0</span>
               </div>
             </div>
 
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 dark:text-neutral-500 mt-1 pt-2 border-t border-slate-100 dark:border-neutral-800/80">
-              <span>{formatShortTime(ordered[0].checked_at)}</span>
+              <span>{formatShortTime(latencySamples[0].checked_at)}</span>
               <span>
-                {formatShortTime(ordered[Math.floor(ordered.length / 2)].checked_at)}
+                {formatShortTime(latencySamples[Math.floor(latencySamples.length / 2)].checked_at)}
               </span>
-              <span>{formatShortTime(ordered[ordered.length - 1].checked_at)}</span>
+              <span>{formatShortTime(latencySamples[latencySamples.length - 1].checked_at)}</span>
             </div>
           </div>
         )}
